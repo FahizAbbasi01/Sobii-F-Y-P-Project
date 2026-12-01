@@ -110,6 +110,50 @@ wait_for "Register a new phone" && shot 09_sell
 tap_text "Profile"
 wait_for "My activity" && shot 10_profile
 
+# ---- Screen tour for the project report (does not affect the pass/fail result) ----
+CORE_FAIL=$FAIL
+tap_text "My devices"
+wait_for "Register device" && sleep 1 && shot 11_my_devices
+tap_text "Samsung Galaxy S22"
+wait_for "Ownership history" && sleep 1 && shot 12_device_detail
+tap_text "Report stolen"
+wait_for "Submit stolen report" && sleep 1 && shot 13_report_stolen_form
+tap_text "Back"; sleep 1; tap_text "Back"; sleep 1; tap_text "Back"
+wait_for "My activity"
+tap_text "Purchase requests"
+wait_for "Buying" && sleep 1 && shot 14_purchase_requests
+tap_text "Back"
+tap_text "Sell"
+tap_text "Register a new phone"
+wait_for "Dual SIM" && sleep 1 && shot 15_register_device
+tap_text "Back"
+tap_text "Explore"
+wait_for "phones found"
+tap_text "Filters"
+sleep 2 && shot 16_filters
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tap_text "iPhone 14 Pro"
+tap_text "Request to Buy"
+wait_for "Send request" && sleep 1 && shot 17_request_to_buy
+tap_text "Send request"
+wait_for "Open transfer" && sleep 4 && shot 18_request_accepted
+tap_text "Open transfer"
+wait_for "Your confirmation needed" && sleep 1 && shot 19_transfers
+tap_text "Your confirmation needed"
+wait_for "Confirm transfer" && sleep 1 && shot 20_transfer_detail
+tap_text "Confirm transfer"
+wait_for "I confirm" && sleep 1 && shot 21_confirm_dialog
+tap_text "I confirm"
+wait_for "View my device" && sleep 4 && shot 22_transfer_completed
+tap_text "Back"; sleep 1; tap_text "Back"; sleep 1; tap_text "Back"; sleep 1
+tap_text "Check IMEI"
+tap_text "Registered"
+wait_for "Registry" && sleep 2 && shot 23_imei_registered
+tap_text "Home"
+tap_text "Notifications"
+wait_for "Mark all read" && sleep 1 && shot 24_notifications
+FAIL=$CORE_FAIL
+
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|E/flutter" "$OUT/logcat.txt" | grep -v "^--" > "$OUT/errors.txt"; then
   echo "::error::Crash or Flutter error in logcat"; cat "$OUT/errors.txt" | head -40; FAIL=1
