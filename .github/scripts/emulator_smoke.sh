@@ -11,7 +11,8 @@ STEP=0
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "screenshot: $1" | tee -a "$OUT/steps.txt"; }
 log() { echo "$*" | tee -a "$OUT/steps.txt"; }
 
-# Emulator system apps sometimes show "X isn't responding" dialogs; press "Wait" and carry on.
+# Emulator system apps sometimes show "X isn't responding" dialogs. If it is another
+# app (e.g. Pixel Launcher) press "Close app"; if it is ours press "Wait".
 dismiss_system_dialogs() {
   if grep -q "isn't responding" "$OUT/ui.xml" 2>/dev/null; then
     local xy
@@ -19,7 +20,9 @@ dismiss_system_dialogs() {
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 for n in root.iter('node'):
-    if (n.get('text') or '').strip().lower() == 'wait':
+    t = (n.get('text') or '').strip().lower()
+    ours = 'devicetrust' in open(sys.argv[1]).read().lower().split("isn't responding")[0][-200:]
+    if t == ('wait' if ours else 'close app'):
         x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
         print((x1 + x2) // 2, (y1 + y2) // 2)
         break
@@ -86,6 +89,10 @@ wait_for() {
 # Let the freshly booted emulator settle before starting.
 adb wait-for-device; sleep 30
 adb logcat -c
+# The emulator's launcher keeps freezing on slow CI machines; it is not needed
+# for this test, so switch it off and hide system error dialogs.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null 2>&1 || true
 adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
 log "device: $(adb shell wm size) $(adb shell wm density)"
 # Airplane mode ON: prove the demo works with no network at all.
