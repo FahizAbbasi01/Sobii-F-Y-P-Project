@@ -143,7 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [for (final c in data.categories) _CategoryTile(data: c)],
                       ),
                     ],
-                    if (data.brands.isNotEmpty) ...
+                    if (data.brands.isNotEmpty) ...[
                       SectionHeader('Top Brands', action: 'View All', onAction: () => context.go('/explore')),
                       SizedBox(
                         height: 40,
