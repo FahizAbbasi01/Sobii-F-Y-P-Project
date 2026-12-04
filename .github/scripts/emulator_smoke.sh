@@ -65,6 +65,11 @@ PY
   log "::error::Could not find '$label' on screen"; FAIL=1; return 1
 }
 
+# Close the on-screen keyboard only if it is showing (Back would otherwise leave the app).
+hide_kb() {
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+}
+
 wait_for() {
   local label="$1"
   for i in $(seq 1 40); do
@@ -95,10 +100,12 @@ cp "$OUT/ui.xml" "$OUT/login_ui.xml"
 # Sign in like a normal user: type email and password.
 tap_text "Email"; adb shell input text "ahmed.khan@devicetrust.pk"; sleep 1
 tap_text "Password"; adb shell input text "ahmed1234"; sleep 1
-adb shell input keyevent KEYCODE_BACK; sleep 1
+hide_kb
 shot 03b_login_filled
 tap_text "Log In"
 sleep 3
+# Nothing else can work without signing in: stop early instead of running into the job timeout.
+wait_for "Find Your Next Phone" || { adb logcat -d > "$OUT/logcat.txt"; echo "::error::login failed"; exit 1; }
 wait_for "Find Your Next Phone" && sleep 3 && shot 04_home
 adb shell input swipe 540 1900 540 700 600; sleep 2; shot 04b_home_categories
 adb shell input swipe 540 1900 540 600 600; sleep 2; shot 04c_home_latest
@@ -113,7 +120,7 @@ wait_for "phones found" && sleep 3 && shot 05d_keypad
 tap_text "All"
 wait_for "items found"
 tap_text "Search brand"; adb shell input text "iphone%s14"; sleep 2
-adb shell input keyevent KEYCODE_BACK
+hide_kb
 wait_for "1 item found" && sleep 2
 tap_text "iPhone 14 Pro"
 wait_for "Request to Buy" && sleep 3 && shot 06_listing_detail
