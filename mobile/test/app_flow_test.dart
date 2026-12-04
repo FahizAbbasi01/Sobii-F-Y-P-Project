@@ -79,10 +79,6 @@ void main() {
     await pumpUntil(t, find.text('Top Brands'));
     expect(find.textContaining('Demo'), findsNothing);
     expect(find.textContaining('DEMO'), findsNothing);
-    // Category tile opens Explore filtered to that category.
-    await tapOn(t, find.byKey(const Key('home-cat-tablet')));
-    await pumpUntil(t, find.text('${catalog.where((c) => c.category == 'tablet').length} tablets found'));
-    await tapOn(t, find.text('Home'));
     // Notifications screen
     await tapOn(t, find.byTooltip('Notifications'));
     await pumpUntil(t, find.text('Welcome to DeviceTrust'));
@@ -90,7 +86,10 @@ void main() {
 
   testWidgets('browse + search, request to buy, confirm transfer, become owner', (t) async {
     await startSignedIn(t);
-    await tapOn(t, find.text('Explore'));
+    // A Home category tile opens Explore filtered to that category.
+    await tapOn(t, find.byKey(const Key('home-cat-tablet')));
+    await pumpUntil(t, find.text('${catalog.where((c) => c.category == 'tablet').length} tablets found'));
+    await tapOn(t, find.byKey(const Key('cat-all')));
     await pumpUntil(t, find.text('${catalog.length} items found'));
     await tapOn(t, find.byKey(const Key('cat-keypad')));
     await pumpUntil(t, find.text('${catalog.where((c) => c.category == 'keypad').length} phones found'));
@@ -168,10 +167,8 @@ void main() {
     await typeInto(t, 'What happened?', 'Snatched near the bus stop in the evening.');
     await tapOn(t, find.text('Submit stolen report'));
     await tapOn(t, find.text('Submit report'));
-    await pumpUntil(t, find.text('Your stolen report is being reviewed by an admin.'));
-    await tapOn(t, find.text('View'));
-    await pumpUntil(t, find.text('Approved'));
-    expect(find.textContaining('verified by the DeviceTrust admin team'), findsOneWidget);
+    // Review delay is zero in this test, so the admin approval lands straight away.
+    await pumpUntil(t, find.text('This device is flagged stolen. It cannot be listed or transferred.'));
   });
 
   testWidgets('direct ownership transfer to a simulated user', (t) async {

@@ -186,14 +186,15 @@ class _BrowseScreenState extends State<BrowseScreen> {
         ),
         SizedBox(
           height: 44,
-          child: ListView(
+          // Only five chips, so build them all at once (they stay reachable for taps and tests).
+          child: SingleChildScrollView(
             key: const Key('category-chips'),
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
+            child: Row(children: [
               _categoryChip(null, 'All', Icons.apps_rounded),
               for (final e in categoryLabels.entries) _categoryChip(e.key, e.value, categoryIcon(e.key)),
-            ],
+            ]),
           ),
         ),
         const SizedBox(height: 4),
