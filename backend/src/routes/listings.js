@@ -14,7 +14,7 @@ const CONDITIONS = ['new', 'like_new', 'good', 'fair', 'poor'];
 const idParams = z.object({ id: z.uuid() });
 
 const LISTING_SQL = `
-  select l.*, d.brand, d.model, d.storage_gb, d.color, d.registry_status,
+  select l.*, d.category, d.brand, d.model, d.storage_gb, d.color, d.registry_status,
          s.full_name as seller_name, s.city as seller_city, s.created_at as seller_since,
          (select count(*) from listings x where x.seller_id = l.seller_id and x.status = 'sold')::int as seller_sold_count,
          (select right(i.imei, 4) from device_imeis i where i.device_id = d.id and i.slot = 1) as imei_last4,
@@ -38,7 +38,7 @@ async function listingDto(r, { detail = false } = {}) {
     updatedAt: r.updated_at,
     images: detail ? imageUrls : imageUrls.slice(0, 1),
     device: {
-      id: r.device_id, brand: r.brand, model: r.model, storageGb: r.storage_gb, color: r.color,
+      id: r.device_id, category: r.category, brand: r.brand, model: r.model, storageGb: r.storage_gb, color: r.color,
       registryStatus: r.registry_status, imeiLast4: r.imei_last4, ownerCount: r.owner_count,
     },
     seller: { id: r.seller_id, name: r.seller_name, city: r.seller_city, memberSince: r.seller_since, soldCount: r.seller_sold_count },
@@ -50,6 +50,7 @@ async function listingDto(r, { detail = false } = {}) {
 // ---------- Browse (public) ----------
 const browseSchema = z.object({
   q: z.string().trim().max(80).optional(),
+  category: z.enum(['smartphone', 'tablet', 'smartwatch', 'keypad']).optional(),
   brand: z.string().trim().max(50).optional(),
   condition: z.enum(CONDITIONS).optional(),
   city: z.string().trim().max(60).optional(),
@@ -79,6 +80,7 @@ router.get('/', optionalAuth, validate({ query: browseSchema }), async (req, res
     const p = `$${params.length}`;
     where.push(`(l.title ilike ${p} or d.brand ilike ${p} or d.model ilike ${p} or (d.brand || ' ' || d.model) ilike ${p})`);
   }
+  if (f.category) add('d.category = ?', f.category);
   if (f.brand) add('d.brand ilike ?', f.brand);
   if (f.condition) add('l.condition = ?', f.condition);
   if (f.city) add('l.city ilike ?', f.city);
@@ -107,6 +109,21 @@ router.get('/brands', async (_req, res) => {
      where l.status = 'active' group by d.brand order by n desc, d.brand limit 30`,
   );
   res.json({ brands: rows.map((r) => ({ name: r.brand, count: r.n })) });
+});
+
+router.get('/categories', async (_req, res) => {
+  const { rows } = await query(
+    `select d.category, count(*)::int as n,
+            (select im.storage_path from listing_images im join listings x on x.id = im.listing_id join devices y on y.id = x.device_id
+              where y.category = d.category and x.status = 'active' order by x.created_at desc, im.position limit 1) as cover_path
+       from listings l join devices d on d.id = l.device_id
+      where l.status = 'active' and d.registry_status = 'registered'
+      group by d.category order by array_position(array['smartphone','tablet','smartwatch','keypad']::device_category[], d.category)`,
+  );
+  const categories = await Promise.all(rows.map(async (r) => ({
+    category: r.category, count: r.n, cover: r.cover_path ? await storage.signedUrl(r.cover_path) : null,
+  })));
+  res.json({ categories });
 });
 
 router.get('/mine', requireAuth, async (req, res) => {

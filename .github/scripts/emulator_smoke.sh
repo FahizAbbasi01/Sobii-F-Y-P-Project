@@ -46,7 +46,7 @@ except Exception:
 want = sys.argv[2].lower()
 best = None
 for n in root.iter('node'):
-    txt = ((n.get('text') or '') + ' ' + (n.get('content-desc') or '')).lower()
+    txt = ((n.get('text') or '') + ' ' + (n.get('content-desc') or '') + ' ' + (n.get('hint') or '')).lower()
     if want in txt:
         m = re.findall(r'\d+', n.get('bounds') or '')
         if len(m) == 4:
@@ -92,17 +92,35 @@ wait_for "Discover Trusted Phones" && shot 02_onboarding
 tap_text "Skip"
 wait_for "Welcome Back" && shot 03_login
 cp "$OUT/ui.xml" "$OUT/login_ui.xml"
-tap_text "Use demo account"
-sleep 3; shot 03b_after_demo_login
-wait_for "Find Your Next Phone" && sleep 2 && shot 04_home
+# Sign in like a normal user: type email and password.
+tap_text "Email"; adb shell input text "ahmed.khan@devicetrust.pk"; sleep 1
+tap_text "Password"; adb shell input text "ahmed1234"; sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 1
+shot 03b_login_filled
+tap_text "Log In"
+sleep 3
+wait_for "Find Your Next Phone" && sleep 3 && shot 04_home
+adb shell input swipe 540 1900 540 700 600; sleep 2; shot 04b_home_categories
+adb shell input swipe 540 1900 540 600 600; sleep 2; shot 04c_home_latest
 tap_text "Explore"
-wait_for "phones found" && sleep 1 && shot 05_explore
+wait_for "items found" && sleep 3 && shot 05_explore
+tap_text "Tablets"
+wait_for "tablets found" && sleep 3 && shot 05b_tablets
+tap_text "Smartwatches"
+wait_for "watches found" && sleep 3 && shot 05c_smartwatches
+tap_text "Keypad phones"
+wait_for "phones found" && sleep 3 && shot 05d_keypad
+tap_text "All"
+wait_for "items found"
+tap_text "Search brand"; adb shell input text "iphone%s14"; sleep 2
+adb shell input keyevent KEYCODE_BACK
+wait_for "1 item found" && sleep 2
 tap_text "iPhone 14 Pro"
-wait_for "Request to Buy" && sleep 1 && shot 06_listing_detail
+wait_for "Request to Buy" && sleep 3 && shot 06_listing_detail
 tap_text "Back"
-wait_for "phones found"
+wait_for "found"
 tap_text "Check IMEI"
-wait_for "Try a sample IMEI" && shot 07_imei_screen
+wait_for "Try an example" && shot 07_imei_screen
 tap_text "Reported stolen"
 wait_for "Reported Stolen" && sleep 1 && shot 08_imei_stolen_result
 tap_text "Sell"
@@ -128,7 +146,7 @@ tap_text "Register a new phone"
 wait_for "Dual SIM" && sleep 1 && shot 15_register_device
 tap_text "Back"
 tap_text "Explore"
-wait_for "phones found"
+wait_for "found"
 tap_text "Filters"
 sleep 2 && shot 16_filters
 adb shell input keyevent KEYCODE_BACK; sleep 2

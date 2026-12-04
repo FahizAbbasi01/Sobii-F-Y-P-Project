@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
+import '../../demo/demo_backend.dart';
 import '../../widgets/common.dart';
 import '../auth/login_screen.dart' show emailValidator;
 
@@ -69,14 +70,12 @@ class _NewTransferScreenState extends State<NewTransferScreen> {
             validator: emailValidator,
           ),
           if (Provider.of<ApiClient>(context, listen: false).isDemo) ...[
-            Row(children: [Text('Demo recipients', style: AppText.labelLg), const SizedBox(width: 8), const DemoBadge()]),
+            Text('Recent contacts', style: AppText.labelLg),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final e in const ['ali@demo.pk', 'sara@demo.pk', 'bilal@demo.pk', 'usman@demo.pk'])
+              for (final e in DemoBackend.contactEmails)
                 ActionChip(label: Text(e), onPressed: () => setState(() => _email.text = e)),
             ]),
-            const SizedBox(height: 6),
-            Text('Simulated users accept the transfer automatically; you then confirm to complete it.', style: AppText.bodySm),
             const SizedBox(height: 16),
           ],
           AppCard(

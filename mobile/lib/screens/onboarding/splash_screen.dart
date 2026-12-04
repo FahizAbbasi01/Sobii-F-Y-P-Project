@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth_state.dart';
-import '../../core/config.dart';
 import '../../core/theme.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -57,7 +56,7 @@ class _SplashScreenState extends State<SplashScreen> {
             const SizedBox(height: 24),
             Text('Karachi • Lahore • Islamabad', style: AppText.labelMd.copyWith(color: const Color(0xFF798BAC))),
             const SizedBox(height: 4),
-            Text(AppConfig.demoMode ? 'v1.0 • Demo version (offline sample data)' : 'v1.0 • Community device registry',
+            Text('v1.0 • Community device registry',
                 style: AppText.monoData.copyWith(color: const Color(0xFF798BAC))),
             const SizedBox(height: 24),
           ]),

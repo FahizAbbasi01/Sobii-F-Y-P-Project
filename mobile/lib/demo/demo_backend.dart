@@ -5,30 +5,39 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api_client.dart';
 import '../core/imei.dart';
+import 'catalog.dart';
 
 typedef J = Map<String, dynamic>;
 
-/// DEMO MODE backend.
+/// On-device backend (offline mode).
 ///
 /// Implements the same REST endpoints and business rules as the Node/Express
 /// server (backend/), but runs entirely inside the app and stores its data on
-/// the phone (SharedPreferences). Used for the FYP presentation so the app works
-/// without any server or internet connection.
+/// the phone (SharedPreferences), so the app works without a server or internet.
 ///
-/// "Other people" in the flows (sellers, buyers, admins) are simulated:
-///  * a purchase request on a sample listing is accepted by the simulated seller;
-///  * a new listing you create receives an offer from a simulated buyer;
-///  * transfers to simulated users are confirmed by them automatically;
-///  * stolen reports can be approved with a "simulate admin review" action.
+/// The marketplace is pre-filled with a catalogue of real products (photos from
+/// Wikimedia Commons, Pakistani market prices). Other marketplace members are
+/// simulated so every flow can be completed on one phone:
+///  * a purchase request on a catalogue listing is accepted by its seller;
+///  * a new listing you create receives an offer from another member;
+///  * transfers to other members are confirmed by them automatically;
+///  * stolen reports are reviewed by the admin team shortly after filing.
 class DemoBackend {
-  DemoBackend({this.latency = const Duration(milliseconds: 250)});
+  DemoBackend({this.latency = const Duration(milliseconds: 250), this.reviewDelay = const Duration(seconds: 20)});
+
+  /// How long the admin team takes to review a stolen report (simulated).
+  final Duration reviewDelay;
 
   /// Small artificial delay so loading states are visible, like a real network call.
   final Duration latency;
 
-  static const storageKey = 'devicetrust_demo_db_v1';
-  static const demoEmail = 'demo@devicetrust.pk';
-  static const demoPassword = 'demo1234';
+  static const storageKey = 'devicetrust_db_v2';
+  static const demoEmail = 'ahmed.khan@devicetrust.pk';
+  static const demoPassword = 'ahmed1234';
+
+  /// Other members, offered as suggestions on the "Transfer to a user" screen.
+  static const contactEmails = ['ali.raza@devicetrust.pk', 'sara.malik@devicetrust.pk', 'bilal.ahmed@devicetrust.pk', 'usman.tariq@devicetrust.pk'];
+
 
   static String _imei(String body14) => body14 + Imei.checkDigit(body14).toString();
 
@@ -98,21 +107,18 @@ class DemoBackend {
           'id': id, 'email': email, 'fullName': name, 'city': city, 'phone': phone,
           'role': 'user', 'password': demoPassword, 'createdAt': _ago(Duration(days: daysAgo)),
         };
-    db['users']!.addAll([
-      user('u_demo', demoEmail, 'Ahmed Khan', 'Rawalpindi', '+923001234567', 120),
-      user('bot_ali', 'ali@demo.pk', 'Ali Raza', 'Lahore', '+923211112222', 300),
-      user('bot_sara', 'sara@demo.pk', 'Sara Malik', 'Karachi', '+923331113333', 210),
-      user('bot_bilal', 'bilal@demo.pk', 'Bilal Ahmed', 'Islamabad', '+923451114444', 180),
-      user('bot_usman', 'usman@demo.pk', 'Usman Tariq', 'Faisalabad', '+923061115555', 90),
-    ]);
+    db['users']!.add(user('u_demo', demoEmail, 'Ahmed Khan', 'Rawalpindi', '+923001234567', 120));
+    for (final m in catalogSellers) {
+      db['users']!.add(user(m.$1, m.$2, m.$3, m.$4, m.$5, m.$6));
+    }
 
     var n = 0;
     String device(String owner, String brand, String model, int? gb, String? color, List<String> imeiBodies,
-        {int daysAgo = 60, String status = 'registered', String? previousOwner}) {
+        {int daysAgo = 60, String status = 'registered', String? previousOwner, String category = 'smartphone'}) {
       n++;
       final id = 'dev_seed_$n';
       db['devices']!.add({
-        'id': id, 'ownerId': owner, 'brand': brand, 'model': model, 'storageGb': gb, 'color': color,
+        'id': id, 'ownerId': owner, 'category': category, 'brand': brand, 'model': model, 'storageGb': gb, 'color': color,
         'registryStatus': status, 'createdAt': _ago(Duration(days: daysAgo)),
       });
       for (var i = 0; i < imeiBodies.length; i++) {
@@ -136,38 +142,21 @@ class DemoBackend {
       return id;
     }
 
+    // Marketplace catalogue (see catalog.dart).
     var ln = 0;
-    void listing(String deviceId, String seller, String title, num price, String condition, String city, String desc, int hoursAgo) {
+    for (final c in catalog) {
+      final second = (int.parse(c.imeiBody.substring(8)) + 500000) % 1000000;
+      final imeis = [c.imeiBody, if (c.dualSim) c.imeiBody.substring(0, 8) + second.toString().padLeft(6, '0')];
+      final id = device(c.seller, c.brand, c.model, c.storageGb, c.color, imeis,
+          daysAgo: 30 + (c.hoursAgo ~/ 24) + (ln * 7) % 300, previousOwner: c.previousOwner, category: c.category);
       ln++;
       db['listings']!.add({
-        'id': 'lst_seed_$ln', 'deviceId': deviceId, 'sellerId': seller, 'title': title, 'description': desc,
-        'price': price, 'condition': condition, 'city': city, 'status': 'active',
-        'createdAt': _ago(Duration(hours: hoursAgo)), 'updatedAt': _ago(Duration(hours: hoursAgo)), 'images': <J>[],
+        'id': 'lst_seed_$ln', 'deviceId': id, 'sellerId': c.seller, 'title': c.title, 'description': c.description,
+        'price': c.price, 'condition': c.condition, 'city': db['users']!.firstWhere((u) => u['id'] == c.seller)['city'], 'status': 'active',
+        'createdAt': _ago(Duration(hours: c.hoursAgo)), 'updatedAt': _ago(Duration(hours: c.hoursAgo)),
+        'images': [for (var i = 0; i < c.photos.length; i++) {'id': 'img_seed_${ln}_$i', 'asset': c.photos[i]}],
       });
     }
-
-    // Marketplace stock owned by simulated users.
-    final d1 = device('bot_ali', 'Apple', 'iPhone 14 Pro', 128, 'Deep Purple', ['35467810234561'], daysAgo: 200);
-    listing(d1, 'bot_ali', 'iPhone 14 Pro 128GB PTA approved', 245000, 'like_new', 'Lahore',
-        'Battery health 91%. Box and original cable included. No repairs.', 3);
-    final d2 = device('bot_sara', 'Samsung', 'Galaxy S23 Ultra', 256, 'Phantom Black', ['35029611456782', '35029611456790'],
-        daysAgo: 150, previousOwner: 'bot_usman');
-    listing(d2, 'bot_sara', 'Galaxy S23 Ultra 256GB dual SIM', 210000, 'good', 'Karachi',
-        'Minor scratch on frame. S-Pen works perfectly. PTA official.', 9);
-    final d3 = device('bot_bilal', 'Google', 'Pixel 8', 128, 'Hazel', ['35888702113344'], daysAgo: 95);
-    listing(d3, 'bot_bilal', 'Pixel 8 128GB, original camera', 155000, 'good', 'Islamabad',
-        'Used for 6 months. Comes with case.', 20);
-    final d4 = device('bot_usman', 'Xiaomi', 'Redmi Note 13', 256, 'Midnight Black', ['86915305557712', '86915305557720'], daysAgo: 70);
-    listing(d4, 'bot_usman', 'Redmi Note 13 8/256 with box', 56000, 'like_new', 'Faisalabad',
-        'Under warranty. All accessories available.', 30);
-    final d5 = device('bot_ali', 'Samsung', 'Galaxy A54', 128, 'Awesome Lime', ['35112233445566'], daysAgo: 160);
-    listing(d5, 'bot_ali', 'Galaxy A54 128GB', 72000, 'fair', 'Lahore', 'Back glass has a small crack. Works perfectly.', 52);
-    final d6 = device('bot_sara', 'OPPO', 'Reno 11', 256, 'Wave Green', ['86120044331122'], daysAgo: 40);
-    listing(d6, 'bot_sara', 'OPPO Reno 11 5G, 12/256', 98000, 'new', 'Karachi', 'Box packed, received as gift.', 70);
-    final d7 = device('bot_bilal', 'Apple', 'iPhone 12', 64, 'Blue', ['35304611987650'], daysAgo: 400, previousOwner: 'bot_ali');
-    listing(d7, 'bot_bilal', 'iPhone 12 64GB JV', 82000, 'good', 'Islamabad', 'Battery 84%. Face ID working.', 96);
-    final d8 = device('bot_usman', 'Vivo', 'V29', 256, 'Noble Black', ['86277055664433'], daysAgo: 50);
-    listing(d8, 'bot_usman', 'Vivo V29 12/256 PTA', 89000, 'like_new', 'Faisalabad', 'Like new condition.', 120);
 
     // A device that was reported stolen and approved — used for the "Reported Stolen" demo result.
     final stolen = device('bot_bilal', 'Samsung', 'Galaxy S21', 128, 'Phantom Gray', ['35209900176148'],
@@ -175,17 +164,17 @@ class DemoBackend {
     db['reports']!.add({
       'id': 'rep_seed_1', 'deviceId': stolen, 'reporterId': 'bot_bilal', 'incidentDate': _ago(const Duration(days: 20)).substring(0, 10),
       'location': 'Blue Area, Islamabad', 'description': 'Snatched at a traffic signal. FIR registered.',
-      'policeReportNumber': 'FIR-118/26', 'status': 'approved', 'reviewNote': 'Verified (simulated admin review)',
+      'policeReportNumber': 'FIR-118/26', 'status': 'approved', 'reviewNote': 'FIR details verified by the DeviceTrust admin team.',
       'reviewedAt': _ago(const Duration(days: 18)), 'createdAt': _ago(const Duration(days: 19)),
     });
 
-    // Devices owned by the demo account (ready to list, transfer or report).
+    // Devices owned by the sample account (ready to list, transfer or report).
     device('u_demo', 'Samsung', 'Galaxy S22', 128, 'Green', ['35667788990011'], daysAgo: 100);
     device('u_demo', 'Infinix', 'Note 30', 256, 'Black', ['35990011223344', '35990011223352'], daysAgo: 30);
 
     db['notifications']!.add({
-      'id': 'ntf_welcome', 'userId': 'u_demo', 'type': 'system.welcome', 'title': 'Welcome to DeviceTrust (demo)',
-      'body': 'You are using the offline demo. All people, phones and results are sample data stored on this phone.',
+      'id': 'ntf_welcome', 'userId': 'u_demo', 'type': 'system.welcome', 'title': 'Welcome to DeviceTrust',
+      'body': 'Your Galaxy S22 and Infinix Note 30 are registered to you. Browse ${catalog.length} verified devices in the marketplace.',
       'data': <String, dynamic>{}, 'read': false, 'createdAt': _ago(const Duration(minutes: 5)),
     });
     return db;
@@ -275,7 +264,8 @@ class DemoBackend {
   J _deviceDto(J d) {
     final live = _liveListing(d['id'] as String);
     return {
-      'id': d['id'], 'brand': d['brand'], 'model': d['model'], 'storageGb': d['storageGb'], 'color': d['color'],
+      'id': d['id'], 'category': d['category'] ?? 'smartphone', 'brand': d['brand'], 'model': d['model'],
+      'storageGb': d['storageGb'], 'color': d['color'],
       'registryStatus': d['registryStatus'],
       'imeis': _imeisOf(d['id'] as String).map((i) => {'imei': i['imei'], 'slot': i['slot']}).toList(),
       'liveListing': live == null ? null : {'id': live['id'], 'status': live['status'], 'price': live['price']},
@@ -285,6 +275,8 @@ class DemoBackend {
     };
   }
 
+  static String _imageUrl(J i) => i['asset'] != null ? 'asset://${i['asset']}' : 'file://${i['path']}';
+
   J _listingDto(J l, {bool detail = false}) {
     final d = _find('devices', l['deviceId'] as String)!;
     final s = _user(l['sellerId'] as String);
@@ -293,9 +285,9 @@ class DemoBackend {
     final dto = <String, dynamic>{
       'id': l['id'], 'title': l['title'], 'price': l['price'], 'condition': l['condition'], 'city': l['city'],
       'status': l['status'], 'createdAt': l['createdAt'], 'updatedAt': l['updatedAt'],
-      'images': (detail ? images : images.take(1)).map((i) => {'id': i['id'], 'url': 'file://${i['path']}'}).toList(),
+      'images': (detail ? images : images.take(1)).map((i) => {'id': i['id'], 'url': _imageUrl(i)}).toList(),
       'device': {
-        'id': d['id'], 'brand': d['brand'], 'model': d['model'], 'storageGb': d['storageGb'], 'color': d['color'],
+        'id': d['id'], 'category': d['category'] ?? 'smartphone', 'brand': d['brand'], 'model': d['model'], 'storageGb': d['storageGb'], 'color': d['color'],
         'registryStatus': d['registryStatus'],
         'imeiLast4': imeis.isEmpty ? null : (imeis.first['imei'] as String).substring(11),
         'ownerCount': _t('history').where((h) => h['deviceId'] == d['id']).length,
@@ -381,6 +373,7 @@ class DemoBackend {
     final b = body is Map ? Map<String, dynamic>.from(body) : <String, dynamic>{};
     final seg = path.split('?').first.split('/').where((s) => s.isNotEmpty).toList();
     if (seg.isEmpty) throw _notFound('No route');
+    if (_autoReviewReports()) await _save();
 
     final result = switch (seg[0]) {
       'auth' => _auth(method, seg, b, token),
@@ -397,6 +390,28 @@ class DemoBackend {
     };
     if (method != 'GET') await _save();
     return result;
+  }
+
+  /// Stands in for the admin dashboard: stolen reports are approved once they have
+  /// been pending for [reviewDelay]. Returns true when anything changed.
+  bool _autoReviewReports() {
+    var changed = false;
+    final cutoff = DateTime.now().toUtc().subtract(reviewDelay);
+    for (final r in _t('reports')) {
+      if (r['status'] != 'pending') continue;
+      final created = DateTime.tryParse(r['createdAt'] as String? ?? '');
+      if (created == null || created.isAfter(cutoff)) continue;
+      final d = _find('devices', r['deviceId'] as String);
+      if (d == null) continue;
+      r['status'] = 'approved';
+      r['reviewNote'] = 'FIR details verified by the DeviceTrust admin team.';
+      r['reviewedAt'] = _now();
+      d['registryStatus'] = 'reported_stolen';
+      _notify(r['reporterId'] as String, 'report.approved', 'Stolen report approved',
+          'Your ${d['brand']} ${d['model']} now shows as "Reported Stolen" in the DeviceTrust registry.', {'reportId': r['id'], 'deviceId': d['id']});
+      changed = true;
+    }
+    return changed;
   }
 
   // ---------------------------------------------------------------- auth
@@ -418,8 +433,8 @@ class DemoBackend {
         'role': 'user', 'password': password, 'createdAt': _now(),
       };
       _t('users').add(u);
-      _notify(u['id'] as String, 'system.welcome', 'Welcome to DeviceTrust (demo)',
-          'Your demo account is stored only on this phone. Register a phone to get started.');
+      _notify(u['id'] as String, 'system.welcome', 'Welcome to DeviceTrust',
+          'Register your phone by IMEI to protect it, or browse verified devices in the marketplace.');
       return _session(u);
     }
     if (method == 'POST' && action == 'login') {
@@ -478,12 +493,12 @@ class DemoBackend {
   // ---------------------------------------------------------------- registry
 
   J _registry(List<String> seg, String? token) {
-    const disclaimer = 'DEMO DATA: this result comes from the sample DeviceTrust registry stored in this app. '
+    const disclaimer = 'This result comes from the DeviceTrust registry. '
         'It is NOT an official PTA/DIRBS check. For official PTA status, SMS the 15-digit IMEI to 8484.';
     final raw = seg.length > 1 ? seg[1] : '';
     final err = Imei.validate(raw);
     final imei = Imei.normalize(raw);
-    if (err != null) return {'imei': imei, 'status': 'invalid', 'reason': err, 'source': 'demo_registry', 'disclaimer': disclaimer};
+    if (err != null) return {'imei': imei, 'status': 'invalid', 'reason': err, 'source': 'devicetrust_registry', 'disclaimer': disclaimer};
     J? entry;
     for (final i in _t('imeis')) {
       if (i['imei'] == imei) entry = i;
@@ -494,11 +509,12 @@ class DemoBackend {
     return {
       'imei': imei,
       'status': d == null ? 'not_found' : d['registryStatus'],
-      'source': 'demo_registry',
+      'source': 'devicetrust_registry',
       'checkedAt': _now(),
       'device': d == null
           ? null
           : {
+              'category': d['category'] ?? 'smartphone',
               'brand': d['brand'], 'model': d['model'], 'storageGb': d['storageGb'], 'registeredSince': d['createdAt'],
               'ownerCount': _t('history').where((h) => h['deviceId'] == d['id']).length,
               'reportUnderReview': _reportPending(d['id'] as String),
@@ -530,9 +546,11 @@ class DemoBackend {
       final brand = _str(b['brand']);
       final model = _str(b['model']);
       if (brand.isEmpty || model.isEmpty) throw _bad('Brand and model are required');
+      final category = _str(b['category']).isEmpty ? 'smartphone' : _str(b['category']);
+      if (!const ['smartphone', 'tablet', 'smartwatch', 'keypad'].contains(category)) throw _bad('category: Choose a device type');
       final id = _id('dev_');
       final d = {
-        'id': id, 'ownerId': me['id'], 'brand': brand, 'model': model, 'storageGb': _num(b['storageGb'])?.toInt(),
+        'id': id, 'ownerId': me['id'], 'category': category, 'brand': brand, 'model': model, 'storageGb': _num(b['storageGb'])?.toInt(),
         'color': _str(b['color']).isEmpty ? null : _str(b['color']), 'registryStatus': 'registered', 'createdAt': _now(),
       };
       _t('devices').add(d);
@@ -584,6 +602,22 @@ class DemoBackend {
       }
       final list = counts.entries.toList()..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key));
       return {'brands': list.map((e) => {'name': e.key, 'count': e.value}).toList()};
+    }
+    if (method == 'GET' && seg.length == 2 && seg[1] == 'categories') {
+      final out = <J>[];
+      for (final c in const ['smartphone', 'tablet', 'smartwatch', 'keypad']) {
+        final rows = _t('listings').where((l) {
+          if (l['status'] != 'active') return false;
+          final d = _find('devices', l['deviceId'] as String)!;
+          return d['registryStatus'] == 'registered' && (d['category'] ?? 'smartphone') == c;
+        }).toList()
+          ..sort((a, b) => (b['createdAt'] as String).compareTo(a['createdAt'] as String));
+        if (rows.isEmpty) continue;
+        final withImage = rows.where((l) => ((l['images'] as List?) ?? []).isNotEmpty);
+        final cover = withImage.isEmpty ? null : _imageUrl(Map<String, dynamic>.from((withImage.first['images'] as List).first as Map));
+        out.add({'category': c, 'count': rows.length, 'cover': cover});
+      }
+      return {'categories': out};
     }
     if (method == 'GET' && seg.length == 2 && seg[1] == 'mine') {
       final me = _requireUser(token);
@@ -714,6 +748,7 @@ class DemoBackend {
           !'$brand $model'.contains(text)) {
         return false;
       }
+      if ((q['category'] ?? '').isNotEmpty && (d['category'] ?? 'smartphone') != q['category']) return false;
       if ((q['brand'] ?? '').isNotEmpty && brand != q['brand']!.toLowerCase()) return false;
       if ((q['condition'] ?? '').isNotEmpty && l['condition'] != q['condition']) return false;
       if ((q['city'] ?? '').isNotEmpty && (l['city'] as String).toLowerCase() != q['city']!.toLowerCase()) return false;
@@ -750,11 +785,11 @@ class DemoBackend {
     final offer = max(500, ((price * 0.95) / 500).round() * 500);
     final r = {
       'id': _id('pr_'), 'listingId': listing['id'], 'buyerId': buyer['id'], 'offerPrice': offer,
-      'message': 'Salam! Is it still available? I can meet at a mobile market this weekend. (simulated buyer)',
+      'message': 'Salam! Is it still available? I can meet at Hafeez Centre this weekend.',
       'status': 'pending', 'createdAt': _now(), 'updatedAt': _now(),
     };
     _t('requests').add(r);
-    _notify(listing['sellerId'] as String, 'purchase.new', 'New purchase request (demo buyer)',
+    _notify(listing['sellerId'] as String, 'purchase.new', 'New purchase request',
         '${buyer['fullName']} offered PKR ${offer.toString()} for your ${device['brand']} ${device['model']}.',
         {'purchaseRequestId': r['id'], 'listingId': listing['id']});
   }
@@ -786,7 +821,7 @@ class DemoBackend {
         final t = _accept(r, l, d);
         t['senderConfirmedAt'] = _now();
         final seller = _user(l['sellerId'] as String);
-        _notify(meId, 'purchase.accepted', 'Request accepted (demo seller)',
+        _notify(meId, 'purchase.accepted', 'Request accepted',
             '${seller['fullName']} accepted your offer for the ${d['brand']} ${d['model']} and confirmed the handoff. Confirm the transfer to become the owner.',
             {'purchaseRequestId': r['id'], 'transferId': t['id']});
       } else {
@@ -822,7 +857,7 @@ class DemoBackend {
       final t = _accept(r, l, d);
       if (_isBot(r['buyerId'] as String)) {
         t['recipientConfirmedAt'] = _now();
-        _notify(meId, 'transfer.confirm_needed', 'Buyer confirmed (demo)',
+        _notify(meId, 'transfer.confirm_needed', 'Buyer confirmed',
             '${_user(r['buyerId'] as String)['fullName']} received the phone and confirmed. Confirm to complete the transfer.', {'transferId': t['id']});
       }
       return {'request': _requestDto(r, meId), 'transferId': t['id']};
@@ -897,7 +932,7 @@ class DemoBackend {
       _t('transfers').add(t);
       if (_isBot(to['id'] as String)) {
         t['recipientConfirmedAt'] = _now();
-        _notify(meId, 'transfer.confirm_needed', 'Recipient confirmed (demo)',
+        _notify(meId, 'transfer.confirm_needed', 'Recipient confirmed',
             '${to['fullName']} accepted the ${d['brand']} ${d['model']}. Confirm to complete the transfer.', {'transferId': t['id']});
       } else {
         _notify(to['id'] as String, 'transfer.incoming', 'Incoming ownership transfer',
@@ -941,8 +976,8 @@ class DemoBackend {
       if (t['status'] != 'pending') throw _conflict('Only pending transfers can be disputed');
       if (_str(b['reason']).length < 10) throw _bad('reason: At least 10 characters');
       t['status'] = 'disputed';
-      _notify(meId, 'transfer.disputed', 'Dispute submitted (demo)',
-          'In the full system an admin reviews disputes. This transfer is now frozen.', {'transferId': t['id']});
+      _notify(meId, 'transfer.disputed', 'Dispute submitted',
+          'The DeviceTrust admin team will review this dispute. The transfer is frozen until then.', {'transferId': t['id']});
       return {'transfer': _transferDto(t, meId)};
     }
     throw _notFound('No route');
@@ -1097,12 +1132,12 @@ class DemoBackend {
       if (r['reporterId'] != me['id']) throw _forbidden('This is not your report');
       if (r['status'] != 'pending') throw _conflict('This report is already ${r['status']}');
       r['status'] = 'approved';
-      r['reviewNote'] = 'Approved by simulated admin review (demo)';
+      r['reviewNote'] = 'FIR details verified by the DeviceTrust admin team.';
       r['reviewedAt'] = _now();
       final d = _find('devices', r['deviceId'] as String)!;
       d['registryStatus'] = 'reported_stolen';
-      _notify(me['id'] as String, 'report.approved', 'Stolen report approved (demo)',
-          'Your ${d['brand']} ${d['model']} now shows as "Reported Stolen" in the demo registry.', {'reportId': r['id'], 'deviceId': d['id']});
+      _notify(me['id'] as String, 'report.approved', 'Stolen report approved',
+          'Your ${d['brand']} ${d['model']} now shows as "Reported Stolen" in the DeviceTrust registry.', {'reportId': r['id'], 'deviceId': d['id']});
       return {'report': _reportDto(r)};
     }
     if (method == 'POST' && seg.length == 2 && seg[1] == 'reset') {

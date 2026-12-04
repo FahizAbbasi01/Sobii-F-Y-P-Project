@@ -48,6 +48,23 @@ const conditionLabels = {
 
 String conditionLabel(String? c) => conditionLabels[c] ?? (c ?? '');
 
+/// Device categories. Every category is a device with a SIM (and therefore an IMEI).
+const categoryLabels = {
+  'smartphone': 'Smartphones',
+  'tablet': 'Tablets',
+  'smartwatch': 'Smartwatches',
+  'keypad': 'Keypad phones',
+};
+
+String categoryLabel(String? c) => categoryLabels[c] ?? 'Smartphones';
+
+/// Short singular name, e.g. for "3 tablets found".
+String categoryNoun(String? c, int n) {
+  final one = switch (c) { 'tablet' => 'tablet', 'smartwatch' => 'watch', 'keypad' => 'phone', null => 'item', _ => 'phone' };
+  final many = switch (c) { 'tablet' => 'tablets', 'smartwatch' => 'watches', 'keypad' => 'phones', null => 'items', _ => 'phones' };
+  return n == 1 ? one : many;
+}
+
 const pakistanCities = [
   'Lahore', 'Karachi', 'Islamabad', 'Rawalpindi', 'Faisalabad', 'Multan',
   'Peshawar', 'Quetta', 'Sialkot', 'Gujranwala', 'Hyderabad', 'Abbottabad',

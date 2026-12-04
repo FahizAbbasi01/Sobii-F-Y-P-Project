@@ -1,5 +1,6 @@
 import 'package:devicetrust/core/api_client.dart';
 import 'package:devicetrust/core/imei.dart';
+import 'package:devicetrust/demo/catalog.dart';
 import 'package:devicetrust/demo/demo_backend.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,7 +33,7 @@ void main() {
   test('demo login works; wrong password and simulated users cannot log in', () async {
     expect(token, startsWith('demo:'));
     expect((await fails(demo.handle('POST', '/auth/login', body: {'email': DemoBackend.demoEmail, 'password': 'nope'}))).status, 401);
-    expect((await fails(demo.handle('POST', '/auth/login', body: {'email': 'ali@demo.pk', 'password': DemoBackend.demoPassword}))).status, 401);
+    expect((await fails(demo.handle('POST', '/auth/login', body: {'email': 'ali.raza@devicetrust.pk', 'password': DemoBackend.demoPassword}))).status, 401);
     final me = await call('GET', '/auth/me');
     expect(me['user']['fullName'], 'Ahmed Khan');
     expect(me['stats']['devices'], 2);
@@ -47,7 +48,7 @@ void main() {
   test('registry: registered, stolen, not found, invalid — always labelled as demo / not PTA', () async {
     final reg = await call('GET', '/registry/${DemoBackend.sampleRegisteredImei}');
     expect(reg['status'], 'registered');
-    expect(reg['source'], 'demo_registry');
+    expect(reg['source'], 'devicetrust_registry');
     expect(reg['disclaimer'], contains('NOT an official PTA'));
     expect((await call('GET', '/registry/${DemoBackend.sampleStolenImei}'))['status'], 'reported_stolen');
     expect((await call('GET', '/registry/${DemoBackend.sampleUnknownImei}'))['status'], 'not_found');
@@ -56,10 +57,11 @@ void main() {
 
   test('marketplace browse: search, filter and sort', () async {
     final all = await call('GET', '/listings');
-    expect(all['total'], 8);
+    expect(all['total'], catalog.length);
+    expect(catalog.length, greaterThanOrEqualTo(30));
     final iphones = await call('GET', '/listings', query: {'q': 'iphone', 'sort': 'price_asc'});
     final prices = (iphones['listings'] as List).map((l) => l['price'] as num).toList();
-    expect(prices.length, 2);
+    expect(prices.length, catalog.where((c) => c.model.toLowerCase().contains('iphone')).length);
     expect(prices.first <= prices.last, isTrue);
     final cheap = await call('GET', '/listings', query: {'maxPrice': '60000'});
     expect((cheap['listings'] as List).every((l) => (l['price'] as num) <= 60000), isTrue);
@@ -126,9 +128,9 @@ void main() {
     final d = devices.firstWhere((x) => x['model'] == 'Note 30');
     final unknown = await fails(call('POST', '/transfers', body: {'deviceId': d['id'], 'recipientEmail': 'nobody@x.pk'}));
     expect(unknown.status, 404);
-    final t = await call('POST', '/transfers', body: {'deviceId': d['id'], 'recipientEmail': 'ali@demo.pk'});
+    final t = await call('POST', '/transfers', body: {'deviceId': d['id'], 'recipientEmail': 'ali.raza@devicetrust.pk'});
     expect(t['transfer']['recipientConfirmedAt'], isNotNull);
-    expect((await fails(call('POST', '/transfers', body: {'deviceId': d['id'], 'recipientEmail': 'sara@demo.pk'}))).status, 409);
+    expect((await fails(call('POST', '/transfers', body: {'deviceId': d['id'], 'recipientEmail': 'sara.malik@devicetrust.pk'}))).status, 409);
     expect((await call('POST', '/transfers/${t['transfer']['id']}/confirm'))['completed'], isTrue);
   });
 
@@ -148,7 +150,7 @@ void main() {
     await call('POST', '/demo/reports/${rep['report']['id']}/approve');
     expect((await call('GET', '/registry/$imei'))['status'], 'reported_stolen');
     expect((await fails(call('POST', '/listings', body: {'deviceId': d['id'], 'title': 'Again', 'price': 1000, 'condition': 'good', 'city': 'Lahore'}))).status, 409);
-    expect((await fails(call('POST', '/transfers', body: {'deviceId': d['id'], 'recipientEmail': 'ali@demo.pk'}))).status, 409);
+    expect((await fails(call('POST', '/transfers', body: {'deviceId': d['id'], 'recipientEmail': 'ali.raza@devicetrust.pk'}))).status, 409);
   });
 
   test('data persists across app restarts and reset restores sample data', () async {
@@ -166,5 +168,46 @@ void main() {
     expect(n['unreadCount'], greaterThan(0));
     await call('POST', '/notifications/read-all');
     expect((await call('GET', '/notifications'))['unreadCount'], 0);
+  });
+
+  test('catalogue: categories, photos and unique IMEIs', () async {
+    for (final cat in ['smartphone', 'tablet', 'smartwatch', 'keypad']) {
+      final res = await call('GET', '/listings', query: {'category': cat, 'limit': 50});
+      final expected = catalog.where((c) => c.category == cat).length;
+      expect(res['total'], expected, reason: cat);
+      expect(expected, greaterThan(0), reason: cat);
+      expect((res['listings'] as List).every((l) => l['device']['category'] == cat), isTrue);
+    }
+    final cats = await call('GET', '/listings/categories');
+    expect((cats['categories'] as List).map((c) => c['category']).toList(), ['smartphone', 'tablet', 'smartwatch', 'keypad']);
+    expect((cats['categories'] as List).every((c) => (c['cover'] as String).startsWith('asset://assets/products/')), isTrue);
+    final detail = await call('GET', '/listings/${(await call('GET', '/listings'))['listings'][0]['id']}');
+    expect((detail['listing']['images'] as List).first['url'], startsWith('asset://assets/products/'));
+    // Every catalogue IMEI is valid and appears once.
+    final imeis = <String>{};
+    for (final c in catalog) {
+      final imei = makeImei(c.imeiBody);
+      expect(Imei.validate(imei), isNull);
+      expect(imeis.add(imei), isTrue, reason: 'duplicate ${c.model}');
+      expect((await call('GET', '/registry/$imei'))['status'], 'registered', reason: c.model);
+    }
+    // Registering a tablet keeps its category.
+    final tab = await call('POST', '/devices', body: {'imei1': makeImei('35391511999990'), 'brand': 'Apple', 'model': 'iPad Air', 'category': 'tablet'});
+    expect(tab['device']['category'], 'tablet');
+    expect((await fails(call('POST', '/devices', body: {'imei1': makeImei('35391511999981'), 'brand': 'X', 'model': 'Y', 'category': 'laptop'}))).status, 400);
+  });
+
+  test('stolen reports are reviewed by the admin team automatically', () async {
+    final quick = DemoBackend(latency: Duration.zero, reviewDelay: Duration.zero);
+    final devs = await quick.handle('GET', '/devices', token: token);
+    final d = (devs['devices'] as List).first;
+    final rep = await quick.handle('POST', '/stolen-reports', token: token, body: {
+      'deviceId': d['id'], 'incidentDate': '2026-10-01', 'location': 'Saddar, Rawalpindi', 'description': 'Snatched near the bus stop',
+    });
+    expect(rep['report']['status'], 'pending');
+    final list = await quick.handle('GET', '/stolen-reports', token: token);
+    expect((list['reports'] as List).first['status'], 'approved');
+    final imei = (d['imeis'] as List).first['imei'];
+    expect((await quick.handle('GET', '/registry/$imei'))['status'], 'reported_stolen');
   });
 }

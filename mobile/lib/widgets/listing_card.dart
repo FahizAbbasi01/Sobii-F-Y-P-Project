@@ -21,6 +21,20 @@ class ListingCard extends StatelessWidget {
         Expanded(
           child: Stack(fit: StackFit.expand, children: [
             NetImage(listing.coverUrl),
+            if (listing.category != 'smartphone')
+              Positioned(
+                top: 8,
+                left: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: AppColors.navy.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(999)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(categoryIcon(listing.category), size: 12, color: Colors.white),
+                    const SizedBox(width: 4),
+                    Text(categoryLabel(listing.category).replaceAll(' phones', ''), style: AppText.labelSm.copyWith(color: Colors.white)),
+                  ]),
+                ),
+              ),
             Positioned(
               top: 8,
               right: 8,

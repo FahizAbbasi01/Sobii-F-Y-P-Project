@@ -1,6 +1,7 @@
 // End-to-end UI tests: run the real app (router, screens, widgets) against the
 // in-app demo backend on a phone-sized screen and tap through the main flows.
 import 'package:devicetrust/core/imei.dart';
+import 'package:devicetrust/demo/catalog.dart';
 import 'package:devicetrust/demo/demo_backend.dart';
 import 'package:devicetrust/main.dart';
 import 'package:devicetrust/widgets/common.dart';
@@ -54,39 +55,51 @@ Future<void> pickFromDropdown(WidgetTester t, String label, String item) async {
 }
 
 /// Launch the app, skip onboarding and sign in with the demo account.
-Future<void> startSignedIn(WidgetTester t) async {
+Future<void> startSignedIn(WidgetTester t, {Duration reviewDelay = const Duration(seconds: 20)}) async {
   t.view.physicalSize = const Size(1080, 2400); // ~393 x 873 dp, a typical Android phone
   t.view.devicePixelRatio = 2.75;
   addTearDown(t.view.reset);
   SharedPreferences.setMockInitialValues({});
-  await t.pumpWidget(buildApp(demo: DemoBackend(latency: const Duration(milliseconds: 20))));
+  await t.pumpWidget(buildApp(demo: DemoBackend(latency: const Duration(milliseconds: 20), reviewDelay: reviewDelay)));
   await pumpUntil(t, find.text('Discover Trusted Phones'));
   await tapOn(t, find.text('Skip'));
   await pumpUntil(t, find.text('Welcome Back'));
-  expect(find.text('Demo account'), findsOneWidget);
-  await tapOn(t, find.byKey(const Key('demo-login')));
+  expect(find.textContaining('Demo'), findsNothing);
+  await typeInto(t, 'Email', DemoBackend.demoEmail);
+  await typeInto(t, 'Password', DemoBackend.demoPassword);
+  await tapOn(t, find.widgetWithText(AppButton, 'Log In'));
   await pumpUntil(t, find.text('Find Your Next Phone'));
 }
 
 void main() {
   testWidgets('splash, onboarding, demo login and home dashboard', (t) async {
     await startSignedIn(t);
-    expect(find.textContaining('Demo mode'), findsOneWidget);
-    await pumpUntil(t, find.text('Latest Registered Phones'));
+    await pumpUntil(t, find.text('Shop by Category'));
+    await pumpUntil(t, find.text('Latest Listings'));
     await pumpUntil(t, find.text('Top Brands'));
+    expect(find.textContaining('Demo'), findsNothing);
+    expect(find.textContaining('DEMO'), findsNothing);
+    // Category tile opens Explore filtered to that category.
+    await tapOn(t, find.byKey(const Key('home-cat-tablet')));
+    await pumpUntil(t, find.text('${catalog.where((c) => c.category == 'tablet').length} tablets found'));
+    await tapOn(t, find.text('Home'));
     // Notifications screen
     await tapOn(t, find.byTooltip('Notifications'));
-    await pumpUntil(t, find.text('Welcome to DeviceTrust (demo)'));
+    await pumpUntil(t, find.text('Welcome to DeviceTrust'));
   });
 
   testWidgets('browse + search, request to buy, confirm transfer, become owner', (t) async {
     await startSignedIn(t);
     await tapOn(t, find.text('Explore'));
-    await pumpUntil(t, find.text('8 phones found'));
+    await pumpUntil(t, find.text('${catalog.length} items found'));
+    await tapOn(t, find.byKey(const Key('cat-keypad')));
+    await pumpUntil(t, find.text('${catalog.where((c) => c.category == 'keypad').length} phones found'));
+    await tapOn(t, find.byKey(const Key('cat-all')));
+    await pumpUntil(t, find.text('${catalog.length} items found'));
     final search = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Search brand, model…');
     await t.enterText(search, 'iphone 14');
     await t.pump(const Duration(milliseconds: 600));
-    await pumpUntil(t, find.text('1 phone found'));
+    await pumpUntil(t, find.text('1 item found'));
     await tapOn(t, find.text('Apple iPhone 14 Pro'));
     await tapOn(t, find.text('Request to Buy'));
     await tapOn(t, find.text('Send request'));
@@ -143,8 +156,8 @@ void main() {
     await pumpUntil(t, find.text('Completed'));
   });
 
-  testWidgets('report a device stolen and simulate admin approval', (t) async {
-    await startSignedIn(t);
+  testWidgets('report a device stolen; admin review approves it', (t) async {
+    await startSignedIn(t, reviewDelay: Duration.zero);
     await tapOn(t, find.text('Profile'));
     await tapOn(t, find.text('My devices'));
     await tapOn(t, find.text('Samsung Galaxy S22'));
@@ -157,9 +170,8 @@ void main() {
     await tapOn(t, find.text('Submit report'));
     await pumpUntil(t, find.text('Your stolen report is being reviewed by an admin.'));
     await tapOn(t, find.text('View'));
-    await tapOn(t, find.text('Simulate admin approval'));
-    await tapOn(t, find.widgetWithText(TextButton, 'Approve'));
     await pumpUntil(t, find.text('Approved'));
+    expect(find.textContaining('verified by the DeviceTrust admin team'), findsOneWidget);
   });
 
   testWidgets('direct ownership transfer to a simulated user', (t) async {
@@ -168,7 +180,7 @@ void main() {
     await tapOn(t, find.text('My devices'));
     await tapOn(t, find.text('Infinix Note 30'));
     await tapOn(t, find.text('Transfer ownership directly'));
-    await tapOn(t, find.text('ali@demo.pk'));
+    await tapOn(t, find.text('ali.raza@devicetrust.pk'));
     await tapOn(t, find.text('Start transfer'));
     await tapOn(t, find.widgetWithText(TextButton, 'Start'));
     await tapOn(t, find.text('Confirm transfer'));

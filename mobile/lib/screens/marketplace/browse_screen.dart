@@ -13,6 +13,7 @@ import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
 
 class BrowseFilters {
+  String? category;
   String? brand;
   String? condition;
   String? city;
@@ -22,6 +23,7 @@ class BrowseFilters {
   String sort = 'newest';
 
   BrowseFilters copy() => BrowseFilters()
+    ..category = category
     ..brand = brand
     ..condition = condition
     ..city = city
@@ -41,9 +43,10 @@ const _sortLabels = {
 };
 
 class BrowseScreen extends StatefulWidget {
-  const BrowseScreen({super.key, this.initialQuery, this.initialBrand});
+  const BrowseScreen({super.key, this.initialQuery, this.initialBrand, this.initialCategory});
   final String? initialQuery;
   final String? initialBrand;
+  final String? initialCategory;
 
   @override
   State<BrowseScreen> createState() => _BrowseScreenState();
@@ -65,6 +68,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
     super.initState();
     _search.text = widget.initialQuery ?? '';
     _filters.brand = (widget.initialBrand?.isEmpty ?? true) ? null : widget.initialBrand;
+    _filters.category = categoryLabels.containsKey(widget.initialCategory) ? widget.initialCategory : null;
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400 && !_loading && _items.length < _total) _fetch();
     });
@@ -75,9 +79,10 @@ class _BrowseScreenState extends State<BrowseScreen> {
   void didUpdateWidget(BrowseScreen old) {
     super.didUpdateWidget(old);
     // Arriving from Home with a new search/brand.
-    if (old.initialQuery != widget.initialQuery || old.initialBrand != widget.initialBrand) {
+    if (old.initialQuery != widget.initialQuery || old.initialBrand != widget.initialBrand || old.initialCategory != widget.initialCategory) {
       _search.text = widget.initialQuery ?? '';
       _filters.brand = (widget.initialBrand?.isEmpty ?? true) ? null : widget.initialBrand;
+      _filters.category = categoryLabels.containsKey(widget.initialCategory) ? widget.initialCategory : null;
       _reload();
     }
   }
@@ -98,6 +103,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
       final f = _filters;
       final data = await context.read<ApiClient>().get('/listings', query: {
         'q': _search.text.trim(),
+        'category': f.category,
         'brand': f.brand,
         'condition': f.condition,
         'city': f.city,
@@ -179,6 +185,19 @@ class _BrowseScreenState extends State<BrowseScreen> {
           ]),
         ),
         SizedBox(
+          height: 44,
+          child: ListView(
+            key: const Key('category-chips'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              _categoryChip(null, 'All', Icons.apps_rounded),
+              for (final e in categoryLabels.entries) _categoryChip(e.key, e.value, categoryIcon(e.key)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
           height: 40,
           child: ListView(
             scrollDirection: Axis.horizontal,
@@ -200,7 +219,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Row(children: [
-            Text(_loading && _items.isEmpty ? 'Searching…' : '$_total phone${_total == 1 ? '' : 's'} found', style: AppText.labelMd),
+            Text(_loading && _items.isEmpty ? 'Searching…' : '$_total ${categoryNoun(_filters.category, _total)} found', style: AppText.labelMd),
           ]),
         ),
         Expanded(child: _body()),
@@ -237,6 +256,30 @@ class _BrowseScreenState extends State<BrowseScreen> {
     }
   }
 
+  Widget _categoryChip(String? key, String label, IconData icon) {
+    final selected = _filters.category == key;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        key: Key('cat-${key ?? 'all'}'),
+        avatar: Icon(icon, size: 18, color: selected ? Colors.white : AppColors.navy),
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        labelStyle: AppText.labelMd.copyWith(color: selected ? Colors.white : AppColors.navy, fontWeight: FontWeight.w600),
+        selectedColor: AppColors.navy,
+        backgroundColor: AppColors.surface,
+        side: BorderSide(color: selected ? AppColors.navy : AppColors.outline),
+        shape: const StadiumBorder(),
+        onSelected: (_) {
+          if (selected) return;
+          setState(() => _filters.category = key);
+          _reload();
+        },
+      ),
+    );
+  }
+
   Widget _chip(IconData icon, String label, bool selected, VoidCallback onTap) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -258,10 +301,12 @@ class _BrowseScreenState extends State<BrowseScreen> {
     if (_items.isEmpty) {
       return EmptyView(
         icon: Icons.search_off_rounded,
-        title: 'No phones match',
+        title: 'Nothing matches',
         message: 'Try a different search or clear some filters.',
         action: _filters.activeCount > 0 ? 'Clear filters' : null,
-        onAction: () => _clear(() => _filters = BrowseFilters()..sort = _filters.sort),
+        onAction: () => _clear(() => _filters = (BrowseFilters()
+          ..sort = _filters.sort
+          ..category = _filters.category)),
       );
     }
     return RefreshIndicator(
@@ -315,7 +360,9 @@ class _FilterSheetState extends State<_FilterSheet> {
             Row(children: [
               Expanded(child: Text('Filters', style: AppText.headlineLg)),
               TextButton(
-                onPressed: () => Navigator.pop(context, BrowseFilters()..sort = f.sort),
+                onPressed: () => Navigator.pop(context, BrowseFilters()
+                  ..sort = f.sort
+                  ..category = f.category),
                 child: const Text('Reset'),
               ),
             ]),

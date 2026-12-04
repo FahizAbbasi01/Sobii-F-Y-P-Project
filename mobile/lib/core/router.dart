@@ -58,7 +58,10 @@ GoRouter buildRouter(AuthState auth) {
           StatefulShellBranch(routes: [
             GoRoute(
               path: '/explore',
-              builder: (_, state) => BrowseScreen(initialQuery: state.uri.queryParameters['q'], initialBrand: state.uri.queryParameters['brand']),
+              builder: (_, state) => BrowseScreen(
+                  initialQuery: state.uri.queryParameters['q'],
+                  initialBrand: state.uri.queryParameters['brand'],
+                  initialCategory: state.uri.queryParameters['category']),
             ),
           ]),
           StatefulShellBranch(routes: [

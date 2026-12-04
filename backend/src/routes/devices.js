@@ -17,6 +17,7 @@ const idParams = z.object({ id: z.uuid() });
 const createSchema = z.object({
   imei1: imeiField,
   imei2: imeiField.optional().nullable(),
+  category: z.enum(['smartphone', 'tablet', 'smartwatch', 'keypad']).default('smartphone'),
   brand: z.string().trim().min(1).max(50),
   model: z.string().trim().min(1).max(80),
   storageGb: z.coerce.number().int().min(1).max(4096).optional().nullable(),
@@ -40,8 +41,8 @@ router.post('/', validate({ body: createSchema }), async (req, res) => {
     if (dup.rows.length) throw conflict(`IMEI ${dup.rows[0].imei} is already registered in DeviceTrust`, 'imei_taken');
 
     const { rows } = await db.query(
-      `insert into devices (owner_id, brand, model, storage_gb, color) values ($1, $2, $3, $4, $5) returning id`,
-      [req.user.id, b.brand, b.model, b.storageGb ?? null, b.color ?? null],
+      `insert into devices (owner_id, category, brand, model, storage_gb, color) values ($1, $2, $3, $4, $5, $6) returning id`,
+      [req.user.id, b.category, b.brand, b.model, b.storageGb ?? null, b.color ?? null],
     );
     const id = rows[0].id;
     for (let i = 0; i < imeis.length; i += 1) {

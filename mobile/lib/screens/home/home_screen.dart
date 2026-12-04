@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
 import '../../core/auth_state.dart';
+import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../widgets/common.dart';
@@ -19,7 +20,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeData {
   final List<Listing> latest;
   final List<Map<String, dynamic>> brands;
-  _HomeData(this.latest, this.brands);
+  final List<Map<String, dynamic>> categories;
+  _HomeData(this.latest, this.brands, this.categories);
 }
 
 class _HomeScreenState extends State<HomeScreen> {
@@ -38,11 +40,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final results = await Future.wait([
       api.get('/listings', query: {'limit': 6, 'sort': 'newest'}),
       api.get('/listings/brands'),
+      api.get('/listings/categories'),
     ]);
     auth.refreshMe().catchError((_) {});
     final listings = ((results[0] as Map)['listings'] as List).map((e) => Listing.fromJson(e as Map<String, dynamic>)).toList();
     final brands = ((results[1] as Map)['brands'] as List).cast<Map<String, dynamic>>();
-    return _HomeData(listings, brands);
+    final categories = ((results[2] as Map)['categories'] as List).cast<Map<String, dynamic>>();
+    return _HomeData(listings, brands, categories);
   }
 
   Future<void> _refresh() async {
@@ -89,7 +93,6 @@ class _HomeScreenState extends State<HomeScreen> {
               Text('Find Your Next Phone', style: AppText.headlineXl),
               const SizedBox(height: 4),
               Text('Registered devices, real ownership history.', style: AppText.bodyMd),
-              if (Provider.of<ApiClient>(context, listen: false).isDemo) ...[const SizedBox(height: 12), const DemoBanner()],
               const SizedBox(height: 16),
               // Search
               Container(
@@ -127,7 +130,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (snap.hasError) return ErrorView(error: snap.error!, onRetry: _refresh);
                   final data = snap.data!;
                   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (data.brands.isNotEmpty) ...[
+                    if (data.categories.isNotEmpty) ...[
+                      SectionHeader('Shop by Category', action: 'View All', onAction: () => context.go('/explore')),
+                      GridView.count(
+                        key: const Key('home-categories'),
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: 1.55,
+                        children: [for (final c in data.categories) _CategoryTile(data: c)],
+                      ),
+                    ],
+                    if (data.brands.isNotEmpty) ...
                       SectionHeader('Top Brands', action: 'View All', onAction: () => context.go('/explore')),
                       SizedBox(
                         height: 40,
@@ -170,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         const Icon(Icons.arrow_forward_rounded, color: AppColors.blue),
                       ]),
                     ),
-                    SectionHeader('Latest Registered Phones', action: 'See all', onAction: () => context.go('/explore')),
+                    SectionHeader('Latest Listings', action: 'See all', onAction: () => context.go('/explore')),
                     if (data.latest.isEmpty)
                       const EmptyView(
                         icon: Icons.storefront_outlined,
@@ -319,6 +335,50 @@ class _WhyCard extends StatelessWidget {
         row(Icons.security_rounded, 'Stolen reports, reviewed', 'Owners can report theft; once approved, the device can\'t be listed or transferred.'),
         row(Icons.handshake_rounded, 'Two-sided handoff', 'Ownership changes only when both buyer and seller confirm, with a permanent history.'),
       ]),
+    );
+  }
+}
+
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({required this.data});
+  final Map<String, dynamic> data;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = data['category'] as String;
+    final count = (data['count'] as num).toInt();
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: Key('home-cat-$key'),
+        onTap: () => context.go('/explore?category=$key'),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: AppColors.outline),
+          ),
+          child: Stack(children: [
+            Positioned(
+              right: -6,
+              bottom: -6,
+              width: 92,
+              height: 92,
+              child: NetImage(data['cover'] as String?, fit: BoxFit.contain, iconSize: 36),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(categoryIcon(key), color: AppColors.blue, size: 22),
+                const Spacer(),
+                Text(categoryLabel(key), style: AppText.labelLg),
+                Text('$count listed', style: AppText.bodySm),
+              ]),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

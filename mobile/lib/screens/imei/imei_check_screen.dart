@@ -72,7 +72,7 @@ class _ImeiCheckScreenState extends State<ImeiCheckScreen> {
         AppButton(label: 'Verify IMEI', icon: Icons.manage_search_rounded, onPressed: _check, loading: _busy, kind: ButtonKind.navy),
         if (Provider.of<ApiClient>(context, listen: false).isDemo) ...[
           const SizedBox(height: 16),
-          Row(children: [Text('Try a sample IMEI', style: AppText.labelLg), const SizedBox(width: 8), const DemoBadge()]),
+          Text('Try an example', style: AppText.labelLg),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final s in [
@@ -159,7 +159,6 @@ class _ResultCard extends StatelessWidget {
           Icon(icon, color: accent, size: 28),
           const SizedBox(width: 10),
           Expanded(child: Text(title, style: AppText.headlineLg)),
-          if (r.isDemo) ...[const DemoBadge(), const SizedBox(width: 6)],
           statusBadge(r.status),
         ]),
         const SizedBox(height: 10),
@@ -188,7 +187,7 @@ class _ResultCard extends StatelessWidget {
         ],
         const SizedBox(height: 8),
         if (r.disclaimer.isNotEmpty) ...[PtaDisclaimer(text: r.disclaimer), const SizedBox(height: 8)],
-        Text('Checked ${formatDateTime(r.checkedAt)} • Source: ${r.isDemo ? 'DEMO registry (simulated)' : 'DeviceTrust registry'}', style: AppText.monoData),
+        Text('Checked ${formatDateTime(r.checkedAt)} • Source: DeviceTrust registry', style: AppText.monoData),
       ]),
     );
   }

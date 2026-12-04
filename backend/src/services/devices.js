@@ -34,7 +34,7 @@ async function hasPendingReport(db, deviceId) {
 
 // Shared SELECT for device cards: IMEIs, live listing, pending transfer/report flags.
 const DEVICE_SUMMARY_SQL = `
-  select d.id, d.owner_id, d.brand, d.model, d.storage_gb, d.color, d.registry_status, d.created_at,
+  select d.id, d.owner_id, d.category, d.brand, d.model, d.storage_gb, d.color, d.registry_status, d.created_at,
     coalesce((select json_agg(json_build_object('imei', i.imei, 'slot', i.slot) order by i.slot)
               from device_imeis i where i.device_id = d.id), '[]') as imeis,
     (select json_build_object('id', l.id, 'status', l.status, 'price', l.price)
@@ -46,6 +46,7 @@ const DEVICE_SUMMARY_SQL = `
 function deviceDto(r) {
   return {
     id: r.id,
+    category: r.category,
     brand: r.brand,
     model: r.model,
     storageGb: r.storage_gb,

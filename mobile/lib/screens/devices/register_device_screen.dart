@@ -5,13 +5,14 @@ import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
 import '../../core/auth_state.dart';
+import '../../core/format.dart';
 import '../../core/imei.dart';
 import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../widgets/common.dart';
 import '../../widgets/imei_scanner.dart';
 
-const _brands = ['Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Vivo', 'Infinix', 'Tecno', 'Realme', 'OnePlus', 'Google', 'Huawei', 'Nokia', 'Motorola', 'Other'];
+const _brands = ['Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Vivo', 'Infinix', 'Tecno', 'Realme', 'OnePlus', 'Google', 'Huawei', 'Nokia', 'Motorola', 'Nothing', 'itel', 'Other'];
 
 class RegisterDeviceScreen extends StatefulWidget {
   const RegisterDeviceScreen({super.key, this.thenSell = false});
@@ -32,6 +33,7 @@ class _RegisterDeviceScreenState extends State<RegisterDeviceScreen> {
   final _storage = TextEditingController();
   final _color = TextEditingController();
   String? _brand;
+  String _category = 'smartphone';
   bool _dualSim = false;
   bool _busy = false;
   bool _confirmOwner = false;
@@ -59,6 +61,7 @@ class _RegisterDeviceScreenState extends State<RegisterDeviceScreen> {
       final data = await context.read<ApiClient>().post('/devices', {
         'imei1': Imei.normalize(_imei1.text),
         if (_dualSim) 'imei2': Imei.normalize(_imei2.text),
+        'category': _category,
         'brand': _brand == 'Other' ? _otherBrand.text.trim() : _brand,
         'model': _model.text.trim(),
         if (_storage.text.isNotEmpty) 'storageGb': int.parse(_storage.text),
@@ -99,7 +102,23 @@ class _RegisterDeviceScreenState extends State<RegisterDeviceScreen> {
               ),
             ]),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          Text('Device type', style: AppText.labelMd.copyWith(color: AppColors.navy, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final e in categoryLabels.entries)
+              ChoiceChip(
+                key: Key('reg-cat-${e.key}'),
+                avatar: Icon(categoryIcon(e.key), size: 18, color: _category == e.key ? Colors.white : AppColors.navy),
+                label: Text(e.value),
+                selected: _category == e.key,
+                showCheckmark: false,
+                selectedColor: AppColors.navy,
+                labelStyle: AppText.labelMd.copyWith(color: _category == e.key ? Colors.white : AppColors.navy),
+                onSelected: (_) => setState(() => _category = e.key),
+              ),
+          ]),
+          const SizedBox(height: 16),
           ImeiField(controller: _imei1, label: 'IMEI 1'),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -126,7 +145,7 @@ class _RegisterDeviceScreenState extends State<RegisterDeviceScreen> {
             label: 'Model',
             controller: _model,
             hint: 'e.g. Galaxy S23 Ultra',
-            icon: Icons.smartphone_rounded,
+            icon: categoryIcon(_category),
             validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter the model' : null,
           ),
           Row(children: [
@@ -147,7 +166,7 @@ class _RegisterDeviceScreenState extends State<RegisterDeviceScreen> {
             controlAffinity: ListTileControlAffinity.leading,
             value: _confirmOwner,
             onChanged: (v) => setState(() => _confirmOwner = v ?? false),
-            title: Text('I am the rightful owner of this phone. False registrations are logged and may be reported.', style: AppText.bodySm),
+            title: Text('I am the rightful owner of this device. False registrations are logged and may be reported.', style: AppText.bodySm),
           ),
           const SizedBox(height: 12),
           AppButton(label: widget.thenSell ? 'Register & continue to listing' : 'Register device', kind: ButtonKind.navy, icon: Icons.app_registration_rounded, loading: _busy, onPressed: _submit),

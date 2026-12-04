@@ -45,7 +45,6 @@ class ProfileScreen extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Flexible(child: Text(u.fullName, style: AppText.headlineMd, overflow: TextOverflow.ellipsis)),
-                    if (Provider.of<ApiClient>(context, listen: false).isDemo) ...[const SizedBox(width: 8), const DemoBadge()],
                   ]),
                   Text(u.email, style: AppText.bodySm),
                   if (u.phone != null) Text(u.phone!, style: AppText.bodySm),
@@ -96,24 +95,22 @@ class ProfileScreen extends StatelessWidget {
                     const Text('Community mobile device registry and verified marketplace. '
                         'Registry results are not official PTA/DIRBS checks.'),
                     const SizedBox(height: 8),
-                    Text(AppConfig.demoMode ? 'Mode: offline demo (sample data)' : 'Server: ${AppConfig.apiBaseUrl}', style: AppText.monoData),
+                    Text(AppConfig.demoMode ? 'Data: stored on this phone (works offline)' : 'Server: ${AppConfig.apiBaseUrl}', style: AppText.monoData),
                   ],
                 ),
               ),
             ]),
           ),
           if (Provider.of<ApiClient>(context, listen: false).isDemo) ...[
-            const SectionHeader('Demo'),
-            const DemoBanner(),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             AppButton(
-              label: 'Reset demo data',
+              label: 'Reset app data',
               kind: ButtonKind.ghost,
               icon: Icons.restart_alt_rounded,
               onPressed: () async {
                 if (!await confirmDialog(context,
-                    title: 'Reset demo data?',
-                    message: 'All sample phones, listings and requests return to their original state. Accounts you created on this phone are removed.',
+                    title: 'Reset app data?',
+                    message: 'The marketplace, your devices and requests return to their original state. Accounts you created on this phone are removed.',
                     confirm: 'Reset',
                     danger: true)) {
                   return;

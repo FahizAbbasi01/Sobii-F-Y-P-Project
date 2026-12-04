@@ -43,6 +43,7 @@ class Device {
   final String model;
   final int? storageGb;
   final String? color;
+  final String category; // smartphone | tablet | smartwatch | keypad
   final String registryStatus; // registered | reported_stolen
   final List<ImeiEntry> imeis;
   final Map<String, dynamic>? liveListing;
@@ -56,6 +57,7 @@ class Device {
     required this.model,
     this.storageGb,
     this.color,
+    this.category = 'smartphone',
     required this.registryStatus,
     required this.imeis,
     this.liveListing,
@@ -70,6 +72,7 @@ class Device {
         model: j['model'] as String,
         storageGb: _num(j['storageGb'])?.toInt(),
         color: _str(j['color']),
+        category: (j['category'] ?? 'smartphone') as String,
         registryStatus: (j['registryStatus'] ?? 'registered') as String,
         imeis: ((j['imeis'] as List?) ?? []).map((e) => ImeiEntry.fromJson(e as Map<String, dynamic>)).toList(),
         liveListing: j['liveListing'] as Map<String, dynamic>?,
@@ -122,6 +125,7 @@ class Listing {
   final String model;
   final int? storageGb;
   final String? color;
+  final String category;
   final String registryStatus;
   final String? imeiLast4;
   final int ownerCount;
@@ -147,6 +151,7 @@ class Listing {
     required this.model,
     this.storageGb,
     this.color,
+    this.category = 'smartphone',
     required this.registryStatus,
     this.imeiLast4,
     this.ownerCount = 1,
@@ -178,6 +183,7 @@ class Listing {
       model: (d['model'] ?? '') as String,
       storageGb: _num(d['storageGb'])?.toInt(),
       color: _str(d['color']),
+      category: (d['category'] ?? 'smartphone') as String,
       registryStatus: (d['registryStatus'] ?? 'registered') as String,
       imeiLast4: _str(d['imeiLast4']),
       ownerCount: _num(d['ownerCount'])?.toInt() ?? 1,
@@ -375,7 +381,6 @@ class RegistryResult {
   final Map<String, dynamic>? device;
   final String source;
 
-  bool get isDemo => source == 'demo_registry';
 
   RegistryResult({required this.source, required this.imei, required this.status, this.reason, required this.disclaimer, this.checkedAt, this.device});
 
