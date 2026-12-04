@@ -1,0 +1,33 @@
+name: Product images (Wikimedia Commons)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tools/images/**", ".github/workflows/product-images.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow
+      - name: Search candidates
+        run: python tools/images/search.py out/candidates
+      - name: Download chosen photos
+        if: hashFiles('tools/images/picks.json') != ''
+        run: python tools/images/fetch.py out/products
+      - name: Publish to image-output branch
+        if: always()
+        run: |
+          cd out
+          git init -q -b image-output
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Product images from run ${{ github.run_id }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" image-output
