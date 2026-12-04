@@ -3,12 +3,12 @@ import json, os, sys, urllib.request, urllib.parse, re, html
 from PIL import Image
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
 UA = {'User-Agent': 'DeviceTrustFYP/1.0 (student project)'}
-def get(url): return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60).read()
+def get(url): return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60).read()  # standard thumb sizes only
 picks = json.load(open(os.path.join(os.path.dirname(__file__), 'picks.json')))
 credits = []
 for key, p in picks.items():
     title = p['title']; crop = p.get('crop')  # optional [l,t,r,b] fractions
-    params = dict(action='query', format='json', titles=title, prop='imageinfo', iiprop='url|extmetadata', iiurlwidth=1200)
+    params = dict(action='query', format='json', titles=title, prop='imageinfo', iiprop='url|extmetadata', iiurlwidth=960)
     d = json.loads(get('https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode(params)))
     ii = list(d['query']['pages'].values())[0]['imageinfo'][0]
     raw = get(ii['thumburl'])
