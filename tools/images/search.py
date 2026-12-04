@@ -43,7 +43,7 @@ for key, q in Q.items():
         words = [w.lower() for w in q.replace('(', '').replace(')', '').split()]
         for r in cs['query']['search']:
             t = r['title'].lower()
-            if all(w in t for w in words):
+            if all(w in t for w in words) and 'taken with' not in t:
                 cat = r['title']; break
         if cat:
             cands = files_from(api(action='query', generator='categorymembers', gcmtitle=cat, gcmtype='file', gcmlimit=15, **II))
