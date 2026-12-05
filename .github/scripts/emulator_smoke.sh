@@ -68,6 +68,46 @@ PY
   log "::error::Could not find '$label' on screen"; FAIL=1; return 1
 }
 
+# tap_field N : tap the Nth (0-based) text input box on screen.
+tap_field() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+  local xy
+  xy=$(python3 - "$OUT/ui.xml" "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+f = [n for n in root.iter('node') if 'EditText' in (n.get('class') or '')]
+i = int(sys.argv[2])
+if len(f) > i:
+    x1, y1, x2, y2 = map(int, re.findall(r'\d+', f[i].get('bounds')))
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+PY
+)
+  if [ -n "$xy" ]; then adb shell input tap $xy; log "tapped input field $1 at $xy"; sleep 1; return 0; fi
+  log "::error::input field $1 not found"; FAIL=1; return 1
+}
+
+# tap_exact "label" : tap the node whose text/content-desc is exactly label.
+tap_exact() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+  local xy
+  xy=$(python3 - "$OUT/ui.xml" "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+want = sys.argv[2].strip().lower()
+for n in root.iter('node'):
+    vals = [(n.get('text') or '').strip().lower(), (n.get('content-desc') or '').strip().lower()]
+    if want in vals:
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+        if x2 > x1:
+            print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY
+)
+  if [ -n "$xy" ]; then adb shell input tap $xy; log "tapped exactly '$1' at $xy"; sleep 2; return 0; fi
+  tap_text "$1"
+}
+
 # Close the on-screen keyboard only if it is showing (Back would otherwise leave the app).
 hide_kb() {
   if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent KEYCODE_BACK; sleep 1; fi
@@ -105,11 +145,11 @@ tap_text "Skip"
 wait_for "Welcome Back" && shot 03_login
 cp "$OUT/ui.xml" "$OUT/login_ui.xml"
 # Sign in like a normal user: type email and password.
-tap_text "Email"; adb shell input text "ahmed.khan@devicetrust.pk"; sleep 1
-tap_text "Password"; adb shell input text "ahmed1234"; sleep 1
+tap_field 0; adb shell input text "ahmed.khan@devicetrust.pk"; sleep 1
+tap_field 1; adb shell input text "ahmed1234"; sleep 1
 hide_kb
 shot 03b_login_filled
-tap_text "Log In"
+tap_exact "Log In"
 sleep 3
 # Nothing else can work without signing in: stop early instead of running into the job timeout.
 wait_for "Find Your Next Phone" || { adb logcat -d > "$OUT/logcat.txt"; echo "::error::login failed"; exit 1; }
