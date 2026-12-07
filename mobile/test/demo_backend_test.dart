@@ -2,6 +2,7 @@ import 'package:devicetrust/core/api_client.dart';
 import 'package:devicetrust/core/imei.dart';
 import 'package:devicetrust/demo/catalog.dart';
 import 'package:devicetrust/demo/demo_backend.dart';
+import 'package:devicetrust/demo/registry_seed.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -195,6 +196,30 @@ void main() {
     final tab = await call('POST', '/devices', body: {'imei1': makeImei('35391511999990'), 'brand': 'Apple', 'model': 'iPad Air', 'category': 'tablet'});
     expect(tab['device']['category'], 'tablet');
     expect((await fails(call('POST', '/devices', body: {'imei1': makeImei('35391511999981'), 'brand': 'X', 'model': 'Y', 'category': 'laptop'}))).status, 400);
+  });
+
+  test('registry: 110 extra test devices give clean, transferred, stolen and under-review results', () async {
+    expect(registrySeed.length, 110);
+    final all = <String>{for (final c in catalog) makeImei(c.imeiBody)};
+    final counts = <String, int>{};
+    for (final r in registrySeed) {
+      counts[r.status] = (counts[r.status] ?? 0) + 1;
+      for (final b in r.imeiBodies) {
+        final imei = makeImei(b);
+        expect(all.add(imei), isTrue, reason: 'duplicate $imei');
+        final res = await call('GET', '/registry/$imei');
+        final want = r.status == 'reported_stolen' ? 'reported_stolen' : 'registered';
+        expect(res['status'], want, reason: '${r.model} $imei');
+        expect(res['device']['category'], r.category);
+        expect(res['device']['ownerCount'], r.owners, reason: '${r.model} owners');
+        expect(res['device']['reportUnderReview'], r.status == 'under_review');
+      }
+    }
+    expect(counts, {'registered': 58, 'transferred': 22, 'reported_stolen': 22, 'under_review': 8});
+    // Under-review examples are not auto-approved.
+    final fast = DemoBackend(latency: Duration.zero, reviewDelay: Duration.zero);
+    final r = registrySeed.firstWhere((r) => r.status == 'under_review');
+    expect((await fast.handle('GET', '/registry/${makeImei(r.imeiBodies.first)}'))['status'], 'registered');
   });
 
   test('stolen reports are reviewed by the admin team automatically', () async {

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api_client.dart';
 import '../core/imei.dart';
 import 'catalog.dart';
+import 'registry_seed.dart';
 
 typedef J = Map<String, dynamic>;
 
@@ -31,7 +32,7 @@ class DemoBackend {
   /// Small artificial delay so loading states are visible, like a real network call.
   final Duration latency;
 
-  static const storageKey = 'devicetrust_db_v2';
+  static const storageKey = 'devicetrust_db_v3';
   static const demoEmail = 'ahmed.khan@devicetrust.pk';
   static const demoPassword = 'ahmed1234';
 
@@ -167,6 +168,43 @@ class DemoBackend {
       'policeReportNumber': 'FIR-118/26', 'status': 'approved', 'reviewNote': 'FIR details verified by the DeviceTrust admin team.',
       'reviewedAt': _ago(const Duration(days: 18)), 'createdAt': _ago(const Duration(days: 19)),
     });
+
+    // Extra registry entries (not for sale) so IMEI checks return a range of results:
+    // clean, transferred, reported stolen and under review. See registry_seed.dart.
+    const others = ['bot_ali', 'bot_sara', 'bot_bilal', 'bot_usman', 'bot_ayesha', 'bot_omar', 'bot_fahad', 'bot_hina', 'bot_zain', 'bot_shop'];
+    var rn = 0;
+    for (final r in registrySeed) {
+      rn++;
+      final id = device(r.owner, r.brand, r.model, r.storageGb, r.color, r.imeiBodies,
+          daysAgo: r.daysAgo, status: r.status == 'reported_stolen' ? 'reported_stolen' : 'registered', category: r.category);
+      if (r.owners > 1) {
+        // Rebuild the ownership chain: earlier owners first, current owner last.
+        db['history']!.removeWhere((h) => h['deviceId'] == id);
+        final start = others.indexOf(r.owner);
+        final chain = [for (var k = r.owners - 1; k >= 1; k--) others[(start + k * 3) % others.length], r.owner];
+        for (var k = 0; k < chain.length; k++) {
+          final from = r.daysAgo - (r.daysAgo * k ~/ chain.length);
+          final to = k == chain.length - 1 ? null : r.daysAgo - (r.daysAgo * (k + 1) ~/ chain.length);
+          db['history']!.add({
+            'id': 'h_${id}_$k', 'deviceId': id, 'ownerId': chain[k], 'acquiredVia': k == 0 ? 'registration' : 'transfer',
+            'transferId': null, 'acquiredAt': _ago(Duration(days: from)), 'releasedAt': to == null ? null : _ago(Duration(days: to)),
+          });
+        }
+      }
+      if (r.fir != null) {
+        final pending = r.status == 'under_review';
+        db['reports']!.add({
+          'id': 'rep_reg_$rn', 'deviceId': id, 'reporterId': r.owner,
+          'incidentDate': _ago(Duration(days: r.reportDaysAgo + 1)).substring(0, 10),
+          'location': r.place, 'description': r.story, 'policeReportNumber': r.fir,
+          'status': pending ? 'pending' : 'approved',
+          'reviewNote': pending ? null : 'FIR details verified by the DeviceTrust admin team.',
+          'reviewedAt': pending ? null : _ago(Duration(days: r.reportDaysAgo - 1 < 0 ? 0 : r.reportDaysAgo - 1)),
+          'createdAt': _ago(Duration(days: r.reportDaysAgo)),
+          if (pending) 'autoReview': false,
+        });
+      }
+    }
 
     // Devices owned by the sample account (ready to list, transfer or report).
     device('u_demo', 'Samsung', 'Galaxy S22', 128, 'Green', ['35667788990011'], daysAgo: 100);
@@ -399,6 +437,7 @@ class DemoBackend {
     final cutoff = DateTime.now().toUtc().subtract(reviewDelay);
     for (final r in _t('reports')) {
       if (r['status'] != 'pending') continue;
+      if (r['autoReview'] == false) continue; // seeded "under review" examples stay pending
       final created = DateTime.tryParse(r['createdAt'] as String? ?? '');
       if (created == null || created.isAfter(cutoff)) continue;
       final d = _find('devices', r['deviceId'] as String);
