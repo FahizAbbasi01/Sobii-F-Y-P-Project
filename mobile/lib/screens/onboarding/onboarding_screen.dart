@@ -59,7 +59,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
             child: Row(children: [
-              const Icon(Icons.verified_user_rounded, color: AppColors.blue),
+              Image.asset('assets/brand/app_icon.png', width: 28, height: 28),
               const SizedBox(width: 8),
               Flexible(child: Text('DeviceTrust', style: AppText.headlineMd, overflow: TextOverflow.ellipsis)),
               const SizedBox(width: 8),

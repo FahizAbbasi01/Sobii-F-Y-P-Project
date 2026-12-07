@@ -61,6 +61,12 @@ foreach ($g in @('android\app\build.gradle.kts', 'android\app\build.gradle')) {
   }
 }
 
+# --- DeviceTrust app icon ---
+Get-ChildItem 'branding\android' -Directory | ForEach-Object {
+  Copy-Item (Join-Path $_.FullName 'ic_launcher.png') ("android\app\src\main\res\" + $_.Name + "\ic_launcher.png") -Force
+}
+Write-Host 'Applied the DeviceTrust app icon.'
+
 Write-Host 'Fetching packages...' -ForegroundColor Cyan
 flutter pub get
 Write-Host ''

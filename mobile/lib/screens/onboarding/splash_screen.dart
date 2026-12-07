@@ -36,11 +36,10 @@ class _SplashScreenState extends State<SplashScreen> {
               width: 88,
               height: 88,
               decoration: BoxDecoration(
-                color: AppColors.blue,
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: const [BoxShadow(color: Color(0x66246BFD), blurRadius: 32, offset: Offset(0, 8))],
               ),
-              child: const Icon(Icons.verified_user_rounded, color: Colors.white, size: 48),
+              child: Image.asset('assets/brand/app_icon.png', width: 88, height: 88),
             ),
             const SizedBox(height: 24),
             RichText(

@@ -44,6 +44,8 @@ jobs:
           grep -q 'android.permission.CAMERA' "$M" || sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#&\n    <uses-permission android:name="android.permission.CAMERA"/>#' "$M"
           sed -i -E 's/android:label="[^"]*"/android:label="DeviceTrust"/' "$M"
           cat "$M"
+          # DeviceTrust app icon
+          for d in branding/android/mipmap-*; do cp "$d/ic_launcher.png" "android/app/src/main/res/$(basename $d)/ic_launcher.png"; done
 
       - run: flutter pub get
 

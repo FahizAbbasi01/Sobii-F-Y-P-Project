@@ -27,6 +27,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/products/
+    - assets/brand/
   # Fonts are bundled (SIL Open Font License, see assets/fonts/OFL-*.txt) so the app needs no internet.
   fonts:
     - family: Inter

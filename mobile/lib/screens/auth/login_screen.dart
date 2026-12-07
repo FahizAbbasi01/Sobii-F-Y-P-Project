@@ -14,12 +14,7 @@ class AuthHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(16)),
-        child: const Icon(Icons.verified_user_rounded, color: Colors.white, size: 30),
-      ),
+      Image.asset('assets/brand/app_icon.png', width: 56, height: 56),
       const SizedBox(height: 20),
       Text(title, style: AppText.headlineXl),
       const SizedBox(height: 6),
