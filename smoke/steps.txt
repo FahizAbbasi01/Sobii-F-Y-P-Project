@@ -1,0 +1,82 @@
+device: Physical size: 1080x2400 Physical density: 420
+screenshot: 01_splash_or_onboarding
+found 'Discover Trusted Phones'
+screenshot: 02_onboarding
+tapped 'Skip' at 967 212
+found 'Welcome Back'
+screenshot: 03_login
+tapped input field 0 at 540 824
+tapped input field 1 at 540 1065
+screenshot: 03b_login_filled
+tapped exactly 'Log In' at 540 1241
+found 'Find Your Next Phone'
+found 'Find Your Next Phone'
+screenshot: 04_home
+screenshot: 04b_home_categories
+screenshot: 04c_home_latest
+tapped 'Explore' at 324 2248
+found 'items found'
+screenshot: 05_explore
+tapped 'Tablets' at 716 506
+found 'tablets found'
+screenshot: 05b_tablets
+tapped 'Smartwatches' at 969 506
+found 'watches found'
+screenshot: 05c_smartwatches
+screenshot: fail_1_tap
+::error::Could not find 'Keypad phones' on screen
+screenshot: fail_2_wait
+::error::'phones found' never appeared
+tapped 'All' at 127 506
+found 'items found'
+screenshot: fail_3_tap
+::error::Could not find 'Search brand' on screen
+screenshot: fail_4_wait
+::error::'1 item found' never appeared
+screenshot: fail_5_tap
+::error::Could not find 'iPhone 14 Pro' on screen
+screenshot: fail_6_wait
+::error::'Request to Buy' never appeared
+screenshot: fail_7_tap
+::error::Could not find 'Back' on screen
+found 'found'
+tapped 'Check IMEI' at 540 2248
+found 'Try an example'
+screenshot: 07_imei_screen
+tapped 'Reported stolen' at 607 1110
+found 'Reported Stolen'
+screenshot: 08_imei_stolen_result
+tapped 'Sell' at 756 2248
+found 'Register a new phone'
+screenshot: 09_sell
+tapped 'Profile' at 972 2248
+found 'My activity'
+screenshot: 10_profile
+tapped 'My devices' at 540 1122
+found 'Register device'
+screenshot: 11_my_devices
+tapped 'Samsung Galaxy S22' at 540 816
+found 'Ownership history'
+screenshot: 12_device_detail
+tapped 'Report stolen' at 540 1267
+found 'Submit stolen report'
+screenshot: 13_report_stolen_form
+tapped 'Back' at 74 202
+tapped 'Back' at 74 202
+tapped 'Back' at 74 202
+found 'My activity'
+tapped 'Purchase requests' at 540 1416
+found 'Buying'
+screenshot: 14_purchase_requests
+tapped 'Back' at 74 202
+tapped 'Sell' at 756 2248
+tapped 'Register a new phone' at 540 905
+found 'Dual SIM'
+screenshot: 15_register_device
+tapped 'Back' at 74 202
+tapped 'Explore' at 324 2248
+found 'found'
+tapped 'Filters' at 969 356
+screenshot: 16_filters
+screenshot: fail_8_tap
+::error::Could not find 'iPhone 14 Pro' on screen
