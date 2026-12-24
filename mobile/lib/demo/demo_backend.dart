@@ -747,7 +747,7 @@ class DemoBackend {
               'category': d['category'] ?? 'smartphone',
               'brand': d['brand'], 'model': d['model'], 'storageGb': d['storageGb'], 'color': d['color'], 'registeredSince': d['createdAt'],
               'imeis': _imeisOf(d['id'] as String).map((i) => i['imei']).toList(), 'serial': d['serial'],
-              'ownerCount': _t('history').where((h) => h['deviceId'] == d['id']).length,
+              'ownerCount': _t('history').where((h) => h['deviceId'] == d?['id']).length,
               'reportUnderReview': _reportPending(d['id'] as String),
               'activeListingId': live != null && live['status'] == 'active' ? live['id'] : null,
               'ownedByYou': me != null && me['id'] == d['ownerId'] && d['source'] != 'report',
