@@ -176,6 +176,7 @@ tap_text "iPhone 14 Pro"
 wait_for "Request to Buy" && sleep 3 && shot 06_listing_detail
 tap_text "Back"
 wait_for "found"
+hide_kb
 tap_text "Check IMEI"
 wait_for "Try an example" && shot 07_imei_screen
 tap_text "Reported stolen"
