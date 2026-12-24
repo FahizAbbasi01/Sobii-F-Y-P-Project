@@ -15,7 +15,10 @@ import '../../widgets/imei_scanner.dart';
 const _brands = ['Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Vivo', 'Infinix', 'Tecno', 'Realme', 'OnePlus', 'Google', 'Huawei', 'Nokia', 'Motorola', 'Nothing', 'itel', 'Other'];
 
 class RegisterDeviceScreen extends StatefulWidget {
-  const RegisterDeviceScreen({super.key, this.thenSell = false});
+  const RegisterDeviceScreen({super.key, this.thenSell = false, this.initialImei});
+
+  /// IMEI to fill in (e.g. from an IMEI check that was "Not found").
+  final String? initialImei;
 
   /// When true, goes straight to the listing form after registering.
   final bool thenSell;
@@ -37,6 +40,12 @@ class _RegisterDeviceScreenState extends State<RegisterDeviceScreen> {
   bool _dualSim = false;
   bool _busy = false;
   bool _confirmOwner = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialImei != null) _imei1.text = widget.initialImei!;
+  }
 
   @override
   void dispose() {

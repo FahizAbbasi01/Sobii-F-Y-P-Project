@@ -124,10 +124,23 @@ void main() {
     await tapOn(t, find.byKey(const Key('sample-Reported stolen')));
     await pumpUntil(t, find.text('Reported Stolen'));
     expect(find.textContaining('NOT an official PTA'), findsOneWidget);
+    // Public case details, never the owner's personal data.
+    await pumpUntil(t, find.text('FIR-118/26'));
+    expect(find.text('Theft case'), findsOneWidget);
+    expect(find.byKey(const Key('send-tip')), findsOneWidget);
     await tapOn(t, find.byKey(const Key('sample-Not found')));
     await pumpUntil(t, find.text('Not Found'));
+    // A new IMEI: register it, report it, or check with PTA.
+    await pumpUntil(t, find.text('It was stolen from me — report it'));
+    expect(find.text('This is my phone — register it'), findsOneWidget);
+    expect(find.text('Check with PTA (official)'), findsOneWidget);
+    await pumpUntil(t, find.text('My Recent Checks'));
     await tapOn(t, find.byKey(const Key('sample-Registered')));
     await pumpUntil(t, find.textContaining('Apple iPhone 14 Pro'));
+    // Laptops are checked by serial number.
+    await tapOn(t, find.byKey(const Key('sample-Stolen laptop')));
+    await pumpUntil(t, find.text('FIR-761/26'));
+    expect(find.text('Reported Stolen'), findsOneWidget);
   });
 
   testWidgets('register a phone, list it, accept the simulated buyer and transfer it', (t) async {
@@ -161,12 +174,27 @@ void main() {
     await tapOn(t, find.text('My devices'));
     await tapOn(t, find.text('Samsung Galaxy S22'));
     await tapOn(t, find.text('Report stolen'));
-    await tapOn(t, find.text('Select date'));
-    await tapOn(t, find.text('OK'));
-    await typeInto(t, 'Where did it happen?', 'Saddar, Rawalpindi');
-    await typeInto(t, 'What happened?', 'Snatched near the bus stop in the evening.');
-    await tapOn(t, find.text('Submit stolen report'));
-    await tapOn(t, find.text('Submit report'));
+    // Step 1: your details (name, phone, email and city come from the profile).
+    await pumpUntil(t, find.text('Your details'));
+    await typeInto(t, 'CNIC number', '35202-1234567-1');
+    await tapOn(t, find.widgetWithText(AppButton, 'Next'));
+    // Step 2: the item is the registered device.
+    await pumpUntil(t, find.text('Which item was stolen?'));
+    await pumpUntil(t, find.text('Registered to you in DeviceTrust'));
+    await tapOn(t, find.widgetWithText(AppButton, 'Next'));
+    // Step 3: the incident (date defaults to today).
+    await pumpUntil(t, find.text('What happened?'));
+    await tapOn(t, find.byKey(const Key('inc-snatched')));
+    await typeInto(t, 'Area / place', 'Saddar');
+    await typeInto(t, 'FIR number (if filed)', 'FIR-245/26');
+    await tapOn(t, find.widgetWithText(AppButton, 'Next'));
+    // Step 4: review and submit.
+    await pumpUntil(t, find.text('Check and submit'));
+    await tapOn(t, find.widgetWithText(AppButton, 'Submit report'));
+    await tapOn(t, find.widgetWithText(TextButton, 'Submit'));
+    await pumpUntil(t, find.text('Report submitted'));
+    expect(find.textContaining('DT-'), findsWidgets);
+    await tapOn(t, find.widgetWithText(AppButton, 'Done'));
     // Review delay is zero in this test, so the admin approval lands straight away.
     await pumpUntil(t, find.text('This device is flagged stolen. It cannot be listed or transferred.'));
   });

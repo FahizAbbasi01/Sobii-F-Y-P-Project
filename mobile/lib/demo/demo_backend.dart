@@ -47,13 +47,27 @@ class DemoBackend {
   static final String sampleStolenImei = _imei('35209900176148');
   static final String sampleUnknownImei = _imei('86034205118734');
 
+  /// Serial number of a laptop in the sample registry that was reported stolen.
+  static const sampleStolenSerial = 'DLT5420PK77';
+
   static const _tables = [
     'users', 'devices', 'imeis', 'history', 'listings', 'requests',
-    'transfers', 'reports', 'documents', 'notifications',
+    'transfers', 'reports', 'documents', 'notifications', 'checks', 'tips',
   ];
+
+  /// Item types a theft/loss report can be filed for. The first four have an IMEI;
+  /// laptops and other items are identified by their serial number.
+  static const reportCategories = ['smartphone', 'tablet', 'smartwatch', 'keypad', 'laptop', 'other'];
+  static const imeiCategories = ['smartphone', 'tablet', 'smartwatch', 'keypad'];
+
+  /// Serial numbers are compared without spaces/dashes and in upper case.
+  static String serialKey(String s) => s.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
 
   Map<String, List<J>>? _db;
   int _seq = 0;
+
+  /// Set by GET handlers that still change data (e.g. saving a recent IMEI check).
+  bool _changed = false;
   final _rand = Random();
 
   // ---------------------------------------------------------------- storage
@@ -69,6 +83,7 @@ class DemoBackend {
           for (final t in _tables)
             t: ((decoded[t] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList(),
         };
+        _seedLaptop(_db!);
         return;
       } catch (_) {
         // Corrupt data: fall through and reseed.
@@ -100,6 +115,24 @@ class DemoBackend {
   static String _ago(Duration d) => DateTime.now().toUtc().subtract(d).toIso8601String();
 
   // ---------------------------------------------------------------- seed data
+
+  /// A laptop (no IMEI — identified by serial number) reported stolen and approved.
+  /// Also added to data saved by older app versions, so the "Stolen laptop" example works after an update.
+  static void _seedLaptop(Map<String, List<J>> db) {
+    if (db['devices']!.any((d) => d['id'] == 'dev_seed_laptop')) return;
+    db['devices']!.add({
+      'id': 'dev_seed_laptop', 'ownerId': 'bot_sara', 'category': 'laptop', 'brand': 'Dell', 'model': 'Latitude 5420', 'storageGb': 256,
+      'color': 'Black', 'registryStatus': 'reported_stolen', 'serial': sampleStolenSerial, 'source': 'report', 'createdAt': _ago(const Duration(days: 12)),
+    });
+    db['reports']!.add({
+      'id': 'rep_seed_laptop', 'deviceId': 'dev_seed_laptop', 'reporterId': 'bot_sara', 'incidentDate': _ago(const Duration(days: 13)).substring(0, 10),
+      'incidentTime': '14:10', 'incidentType': 'stolen', 'location': 'Liberty Market, Lahore', 'city': 'Lahore', 'area': 'Liberty Market',
+      'description': 'Laptop bag stolen from the car while parked.', 'policeReportNumber': 'FIR-761/26', 'policeStation': 'PS Gulberg, Lahore',
+      'status': 'approved', 'reviewNote': 'FIR details verified by the DeviceTrust admin team.',
+      'reviewedAt': _ago(const Duration(days: 11)), 'createdAt': _ago(const Duration(days: 12)),
+    });
+
+  }
 
   Map<String, List<J>> _seed() {
     final db = {for (final t in _tables) t: <J>[]};
@@ -164,10 +197,13 @@ class DemoBackend {
         daysAgo: 500, status: 'reported_stolen');
     db['reports']!.add({
       'id': 'rep_seed_1', 'deviceId': stolen, 'reporterId': 'bot_bilal', 'incidentDate': _ago(const Duration(days: 20)).substring(0, 10),
-      'location': 'Blue Area, Islamabad', 'description': 'Snatched at a traffic signal. FIR registered.',
-      'policeReportNumber': 'FIR-118/26', 'status': 'approved', 'reviewNote': 'FIR details verified by the DeviceTrust admin team.',
+      'location': 'Blue Area, Islamabad', 'city': 'Islamabad', 'area': 'Blue Area', 'incidentType': 'snatched', 'incidentTime': '19:30',
+      'description': 'Snatched at a traffic signal. FIR registered.',
+      'policeReportNumber': 'FIR-118/26', 'policeStation': 'PS Kohsar, Islamabad', 'status': 'approved', 'reviewNote': 'FIR details verified by the DeviceTrust admin team.',
       'reviewedAt': _ago(const Duration(days: 18)), 'createdAt': _ago(const Duration(days: 19)),
     });
+
+    _seedLaptop(db);
 
     // Extra registry entries (not for sale) so IMEI checks return a range of results:
     // clean, transferred, reported stolen and under review. See registry_seed.dart.
@@ -386,14 +422,129 @@ class DemoBackend {
     };
   }
 
-  J _reportDto(J r) {
-    final d = _find('devices', r['deviceId'] as String);
+  J? _deviceByImei(String imei) {
+    for (final i in _t('imeis')) {
+      if (i['imei'] == imei) return _find('devices', i['deviceId'] as String);
+    }
+    return null;
+  }
+
+  J? _deviceBySerial(String key) {
+    if (key.isEmpty) return null;
+    for (final d in _t('devices')) {
+      if (d['serial'] == key) return d;
+    }
+    return null;
+  }
+
+  /// Most recent theft report for a device (any status), or null.
+  J? _latestReport(String deviceId) {
+    J? best;
+    for (final r in _t('reports')) {
+      if (r['deviceId'] != deviceId) continue;
+      if (best == null || (r['createdAt'] as String).compareTo(best['createdAt'] as String) > 0) best = r;
+    }
+    return best;
+  }
+
+  /// Case number shown to the public, e.g. DT-2026-0123. Stable for each report.
+  String _caseNo(J r) {
+    final existing = r['caseNumber'];
+    if (existing is String && existing.isNotEmpty) return existing;
+    final idx = _t('reports').indexOf(r);
+    final year = (DateTime.tryParse(r['createdAt'] as String? ?? '') ?? DateTime.now()).year;
+    final c = 'DT-$year-${(101 + (idx < 0 ? _t('reports').length : idx)).toString().padLeft(4, '0')}';
+    r['caseNumber'] = c;
+    return c;
+  }
+
+  static String _cityOf(String loc) {
+    final p = loc.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    return p.isEmpty ? '' : p.last;
+  }
+
+  static String _areaOf(String loc) {
+    final p = loc.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    return p.length > 1 ? p.sublist(0, p.length - 1).join(', ') : (p.isEmpty ? '' : p.first);
+  }
+
+  static String _typeOf(J r) {
+    final t = r['incidentType'];
+    if (t is String && t.isNotEmpty) return t;
+    final s = '${r['description'] ?? ''}'.toLowerCase();
+    if (s.contains('snatch') || s.contains('gunpoint')) return 'snatched';
+    if (s.contains('lost') || s.contains('left')) return 'lost';
+    return 'stolen';
+  }
+
+  static String _maskCnic(String? c) {
+    final d = (c ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+    if (d.length != 13) return d.isEmpty ? '' : '•••••';
+    return '${d.substring(0, 5)}-•••••••-${d.substring(12)}';
+  }
+
+  List<J> _timeline(J r) {
+    final st = r['status'];
+    return [
+      {'key': 'submitted', 'label': 'Report submitted', 'at': r['createdAt'], 'done': true},
+      {'key': 'review', 'label': r['ownerMismatch'] == true ? 'Under review — owner check needed' : 'Under review by admin', 'at': r['createdAt'], 'done': true},
+      if (st == 'rejected')
+        {'key': 'rejected', 'label': 'Rejected', 'at': r['reviewedAt'], 'done': true}
+      else
+        {'key': 'approved', 'label': 'Approved — shows as stolen', 'at': r['reviewedAt'], 'done': st == 'approved' || (st == 'recovered' && r['reviewedAt'] != null)},
+      {'key': 'recovered', 'label': 'Recovered by owner', 'at': r['recoveredAt'], 'done': st == 'recovered'},
+    ];
+  }
+
+  /// What anyone checking the IMEI/serial may see about a theft case.
+  /// Never includes the owner's name, CNIC, phone, email or address.
+  J _publicCase(J r) {
+    final loc = '${r['location'] ?? ''}';
     return {
-      'id': r['id'], 'deviceId': r['deviceId'],
-      'device': d == null ? null : {'brand': d['brand'], 'model': d['model']},
-      'incidentDate': r['incidentDate'], 'location': r['location'], 'description': r['description'],
-      'policeReportNumber': r['policeReportNumber'], 'status': r['status'], 'reviewNote': r['reviewNote'],
-      'reviewedAt': r['reviewedAt'], 'createdAt': r['createdAt'],
+      'caseNumber': _caseNo(r),
+      'status': r['status'],
+      'incidentType': _typeOf(r),
+      'incidentDate': r['incidentDate'],
+      'reportedAt': r['createdAt'],
+      'approvedAt': r['reviewedAt'],
+      'recoveredAt': r['recoveredAt'],
+      'city': r['city'] ?? _cityOf(loc),
+      'area': r['area'] ?? _areaOf(loc),
+      'policeReportNumber': r['policeReportNumber'],
+      'policeStation': r['policeStation'] ?? (r['policeReportNumber'] == null ? null : 'PS ${r['area'] ?? _areaOf(loc)}'),
+    };
+  }
+
+  J _reportDto(J r, {bool detail = false}) {
+    final d = _find('devices', r['deviceId'] as String?);
+    final loc = '${r['location'] ?? ''}';
+    final tips = _t('tips').where((t) => t['reportId'] == r['id']).toList()
+      ..sort((a, b) => (b['createdAt'] as String).compareTo(a['createdAt'] as String));
+    final who = r['reporter'] is Map ? Map<String, dynamic>.from(r['reporter'] as Map) : <String, dynamic>{};
+    final u = _user(r['reporterId'] as String);
+    return {
+      'id': r['id'], 'caseNumber': _caseNo(r), 'deviceId': r['deviceId'],
+      'device': d == null
+          ? null
+          : {
+              'brand': d['brand'], 'model': d['model'], 'color': d['color'], 'category': d['category'] ?? 'smartphone',
+              'imeis': _imeisOf(d['id'] as String).map((i) => i['imei']).toList(), 'serial': d['serial'],
+            },
+      'incidentDate': r['incidentDate'], 'incidentTime': r['incidentTime'], 'incidentType': _typeOf(r),
+      'location': loc, 'city': r['city'] ?? _cityOf(loc), 'area': r['area'] ?? _areaOf(loc),
+      'description': r['description'], 'policeReportNumber': r['policeReportNumber'], 'policeStation': r['policeStation'],
+      'purchaseDate': r['purchaseDate'],
+      'status': r['status'], 'reviewNote': r['reviewNote'], 'reviewedAt': r['reviewedAt'], 'recoveredAt': r['recoveredAt'],
+      'createdAt': r['createdAt'], 'ownerMismatch': r['ownerMismatch'] == true,
+      'tipCount': tips.length,
+      'timeline': _timeline(r),
+      if (detail)
+        'reporter': {
+          'name': who['name'] ?? u['fullName'], 'cnicMasked': _maskCnic(who['cnic'] as String?),
+          'phone': who['phone'] ?? u['phone'], 'email': who['email'] ?? u['email'], 'city': who['city'] ?? u['city'],
+        },
+      if (detail)
+        'tips': tips.map((t) => {'id': t['id'], 'message': t['message'], 'city': t['city'], 'contact': t['contact'], 'createdAt': t['createdAt']}).toList(),
     };
   }
 
@@ -412,10 +563,12 @@ class DemoBackend {
     final seg = path.split('?').first.split('/').where((s) => s.isNotEmpty).toList();
     if (seg.isEmpty) throw _notFound('No route');
     if (_autoReviewReports()) await _save();
+    _changed = false;
 
     final result = switch (seg[0]) {
       'auth' => _auth(method, seg, b, token),
-      'registry' => _registry(seg, token),
+      'registry' => _registry(method, seg, q, b, token),
+      'registry-checks' => _checks(method, token),
       'devices' => _devices(method, seg, b, token),
       'listings' => _listings(method, seg, q, b, files, token),
       'purchase-requests' => _purchases(method, seg, q, b, token),
@@ -426,7 +579,7 @@ class DemoBackend {
       'demo' => _demoActions(method, seg, token),
       _ => throw _notFound('No route for $method $path'),
     };
-    if (method != 'GET') await _save();
+    if (method != 'GET' || _changed) await _save();
     return result;
   }
 
@@ -501,7 +654,7 @@ class DemoBackend {
       return {
         'user': _publicUser(me),
         'stats': {
-          'devices': _t('devices').where((d) => d['ownerId'] == id).length,
+          'devices': _t('devices').where((d) => d['ownerId'] == id && d['source'] != 'report').length,
           'activeListings': _t('listings').where((l) => l['sellerId'] == id && (l['status'] == 'active' || l['status'] == 'reserved')).length,
           'unreadNotifications': _t('notifications').where((n) => n['userId'] == id && n['read'] != true).length,
         },
@@ -531,37 +684,107 @@ class DemoBackend {
 
   // ---------------------------------------------------------------- registry
 
-  J _registry(List<String> seg, String? token) {
+  J _registry(String method, List<String> seg, Map<String, String> q, J b, String? token) {
     const disclaimer = 'This result comes from the DeviceTrust registry. '
         'It is NOT an official PTA/DIRBS check. For official PTA status, SMS the 15-digit IMEI to 8484.';
-    final raw = seg.length > 1 ? seg[1] : '';
-    final err = Imei.validate(raw);
-    final imei = Imei.normalize(raw);
-    if (err != null) return {'imei': imei, 'status': 'invalid', 'reason': err, 'source': 'devicetrust_registry', 'disclaimer': disclaimer};
-    J? entry;
-    for (final i in _t('imeis')) {
-      if (i['imei'] == imei) entry = i;
+    final raw = seg.length > 1 ? Uri.decodeComponent(seg[1]).trim() : '';
+    // A serial number (laptops and other items) is used when asked for, or when the text has letters.
+    final serialMode = q['type'] == 'serial' || b['type'] == 'serial' || RegExp(r'[A-Za-z]').hasMatch(raw);
+    final String key;
+    final J? d;
+    if (serialMode) {
+      key = serialKey(raw);
+      if (key.length < 5) {
+        return {'imei': key, 'queryType': 'serial', 'status': 'invalid', 'reason': 'A serial number has at least 5 letters or digits', 'source': 'devicetrust_registry', 'disclaimer': disclaimer};
+      }
+      d = _deviceBySerial(key);
+    } else {
+      final err = Imei.validate(raw);
+      key = Imei.normalize(raw);
+      if (err != null) {
+        return {'imei': key, 'queryType': 'imei', 'status': 'invalid', 'reason': err, 'source': 'devicetrust_registry', 'disclaimer': disclaimer};
+      }
+      d = _deviceByImei(key);
     }
-    final d = entry == null ? null : _find('devices', entry['deviceId'] as String);
     final me = _optionalUser(token);
+    final report = d == null ? null : _latestReport(d['id'] as String);
+
+    // POST /registry/:imei/tip — anonymous "I found it / I'm being offered it" message to the owner and admin.
+    if (method == 'POST' && seg.length == 3 && seg[2] == 'tip') {
+      if (report == null || (report['status'] != 'approved' && report['status'] != 'pending')) {
+        throw _notFound('There is no open theft report for this ${serialMode ? 'serial number' : 'IMEI'}');
+      }
+      final dev = d!;
+      final msg = _str(b['message']);
+      if (msg.length < 10) throw _bad('message: Please describe where you saw it (at least 10 characters)');
+      final tip = {
+        'id': _id('tip_'), 'reportId': report['id'], 'deviceId': dev['id'], 'message': msg,
+        'city': _str(b['city']).isEmpty ? null : _str(b['city']),
+        'contact': _str(b['contact']).isEmpty ? null : _str(b['contact']),
+        'fromUserId': me?['id'], // kept for the admin team only; never shown to the owner
+        'createdAt': _now(),
+      };
+      _t('tips').add(tip);
+      _notify(report['reporterId'] as String, 'report.tip', 'New tip about your ${dev['brand']} ${dev['model']}',
+          'Someone sent information about case ${_caseNo(report)}. Open the report to read it.', {'reportId': report['id']});
+      return {'ok': true, 'caseNumber': _caseNo(report)};
+    }
+    if (method != 'GET') throw _notFound('No route');
+
     final live = d == null ? null : _liveListing(d['id'] as String);
+    final status = d == null ? 'not_found' : d['registryStatus'] as String;
+    if (me != null) _recordCheck(me['id'] as String, key, serialMode ? 'serial' : 'imei', status, d);
+    final showCase = report != null && const ['approved', 'pending', 'recovered'].contains(report['status']);
     return {
-      'imei': imei,
-      'status': d == null ? 'not_found' : d['registryStatus'],
+      'imei': key,
+      'queryType': serialMode ? 'serial' : 'imei',
+      'status': status,
       'source': 'devicetrust_registry',
       'checkedAt': _now(),
       'device': d == null
           ? null
           : {
               'category': d['category'] ?? 'smartphone',
-              'brand': d['brand'], 'model': d['model'], 'storageGb': d['storageGb'], 'registeredSince': d['createdAt'],
+              'brand': d['brand'], 'model': d['model'], 'storageGb': d['storageGb'], 'color': d['color'], 'registeredSince': d['createdAt'],
+              'imeis': _imeisOf(d['id'] as String).map((i) => i['imei']).toList(), 'serial': d['serial'],
               'ownerCount': _t('history').where((h) => h['deviceId'] == d['id']).length,
               'reportUnderReview': _reportPending(d['id'] as String),
               'activeListingId': live != null && live['status'] == 'active' ? live['id'] : null,
-              'ownedByYou': me != null && me['id'] == d['ownerId'],
+              'ownedByYou': me != null && me['id'] == d['ownerId'] && d['source'] != 'report',
             },
+      'case': showCase ? _publicCase(report!) : null,
       'disclaimer': disclaimer,
     };
+  }
+
+  /// "My Recent Checks": the last 20 IMEI/serial checks of each user, newest first, saved on the phone.
+  void _recordCheck(String userId, String query, String kind, String status, J? d) {
+    final list = _t('checks');
+    list.removeWhere((c) => c['userId'] == userId && c['query'] == query);
+    list.add({
+      'id': _id('chk_'), 'userId': userId, 'query': query, 'kind': kind, 'status': status,
+      'reportUnderReview': d != null && _reportPending(d['id'] as String),
+      'label': d == null ? null : '${d['brand']} ${d['model']}', 'checkedAt': _now(),
+    });
+    final mine = list.where((c) => c['userId'] == userId).toList();
+    if (mine.length > 20) {
+      mine.sort((a, b) => (a['checkedAt'] as String).compareTo(b['checkedAt'] as String));
+      for (final old in mine.take(mine.length - 20)) {
+        list.remove(old);
+      }
+    }
+    _changed = true;
+  }
+
+  dynamic _checks(String method, String? token) {
+    final me = _requireUser(token);
+    if (method == 'DELETE') {
+      _t('checks').removeWhere((c) => c['userId'] == me['id']);
+      return {'ok': true};
+    }
+    final mine = _t('checks').where((c) => c['userId'] == me['id']).toList()
+      ..sort((a, b) => (b['checkedAt'] as String).compareTo(a['checkedAt'] as String));
+    return {'checks': mine};
   }
 
   // ---------------------------------------------------------------- devices
@@ -580,7 +803,11 @@ class DemoBackend {
         imeis.add(i2);
       }
       for (final i in imeis) {
-        if (_t('imeis').any((x) => x['imei'] == i)) throw _err(409, 'imei_taken', 'IMEI $i is already registered in DeviceTrust');
+        final hit = _deviceByImei(i);
+        if (hit != null && (hit['registryStatus'] == 'reported_stolen' || _reportPending(hit['id'] as String))) {
+          throw _err(409, 'imei_reported', 'IMEI $i has a theft report on DeviceTrust and cannot be registered');
+        }
+        if (hit != null) throw _err(409, 'imei_taken', 'IMEI $i is already registered in DeviceTrust');
       }
       final brand = _str(b['brand']);
       final model = _str(b['model']);
@@ -600,7 +827,7 @@ class DemoBackend {
       return {'device': _deviceDto(d)};
     }
     if (seg.length == 1 && method == 'GET') {
-      final mine = _t('devices').where((d) => d['ownerId'] == me['id']).toList()
+      final mine = _t('devices').where((d) => d['ownerId'] == me['id'] && d['source'] != 'report').toList()
         ..sort((a, b) => (b['createdAt'] as String).compareTo(a['createdAt'] as String));
       return {'devices': mine.map(_deviceDto).toList()};
     }
@@ -1077,39 +1304,157 @@ class DemoBackend {
     final me = _requireUser(token);
     final meId = me['id'] as String;
     if (method == 'POST' && seg.length == 1) {
-      final d = _deviceOr404(_str(b['deviceId']));
-      if (d['ownerId'] != meId) throw _forbidden('You do not own this device');
-      if (d['registryStatus'] == 'reported_stolen') throw _conflict('This device is already marked as stolen');
-      if (_reportPending(d['id'] as String)) throw _conflict('A stolen report for this device is already under review');
+      // ---- 1. The person reporting (private: only they and the admin team see this).
+      final name = _str(b['reporterName']).isEmpty ? '${me['fullName']}' : _str(b['reporterName']);
+      if (name.length < 3) throw _bad('reporterName: Enter your full name');
+      final cnic = _str(b['reporterCnic']).replaceAll(RegExp(r'[^0-9]'), '');
+      if (_str(b['reporterCnic']).isNotEmpty && cnic.length != 13) throw _bad('reporterCnic: CNIC must have 13 digits');
+      final phone = _str(b['reporterPhone']).isEmpty ? '${me['phone'] ?? ''}' : _str(b['reporterPhone']);
+      final phoneDigits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+      if (_str(b['reporterPhone']).isNotEmpty && (phoneDigits.length < 10 || phoneDigits.length > 13)) {
+        throw _bad('reporterPhone: Enter a valid mobile number');
+      }
+
+      // ---- 3. The incident.
       final date = DateTime.tryParse(_str(b['incidentDate']));
       if (date == null) throw _bad('incidentDate: Choose the date');
       if (date.isAfter(DateTime.now())) throw _bad('Incident date cannot be in the future');
-      if (_str(b['location']).length < 2) throw _bad('location: Enter the location');
-      if (_str(b['description']).length < 10) throw _bad('description: At least 10 characters');
-      final r = {
-        'id': _id('rep_'), 'deviceId': d['id'], 'reporterId': meId, 'incidentDate': _str(b['incidentDate']),
-        'location': _str(b['location']), 'description': _str(b['description']),
+      final type = _str(b['incidentType']).isEmpty ? 'stolen' : _str(b['incidentType']);
+      if (!const ['snatched', 'stolen', 'lost'].contains(type)) throw _bad('incidentType: Choose snatched, stolen or lost');
+      var city = _str(b['city']);
+      var area = _str(b['area']);
+      var location = _str(b['location']);
+      if (location.isEmpty) location = [area, city].where((e) => e.isNotEmpty).join(', ');
+      if (location.length < 2) throw _bad('location: Enter where it happened');
+      if (city.isEmpty) city = _cityOf(location);
+      if (area.isEmpty) area = _areaOf(location);
+      final description = _str(b['description']);
+      if (description.isNotEmpty && description.length < 10) throw _bad('description: At least 10 characters');
+
+      // ---- 2. The item.
+      J dev;
+      var mismatch = false;
+      final imeis = <String>[];
+      var serial = '';
+      if (_str(b['deviceId']).isNotEmpty) {
+        dev = _deviceOr404(_str(b['deviceId']));
+        if (dev['ownerId'] != meId) throw _forbidden('You do not own this device');
+      } else {
+        final category = _str(b['category']).isEmpty ? 'smartphone' : _str(b['category']);
+        if (!reportCategories.contains(category)) throw _bad('category: Choose the type of item');
+        final brand = _str(b['brand']);
+        final model = _str(b['model']);
+        if (brand.isEmpty || model.isEmpty) throw _bad('Brand and model are required');
+        serial = serialKey(_str(b['serial']));
+        final hasImei = _str(b['imei1']).isNotEmpty;
+        if (imeiCategories.contains(category) && hasImei) {
+          final e1 = Imei.validate(_str(b['imei1']));
+          if (e1 != null) throw _bad('IMEI 1: $e1');
+          imeis.add(Imei.normalize(_str(b['imei1'])));
+          if (_str(b['imei2']).isNotEmpty) {
+            final e2 = Imei.validate(_str(b['imei2']));
+            if (e2 != null) throw _bad('IMEI 2: $e2');
+            final i2 = Imei.normalize(_str(b['imei2']));
+            if (i2 == imeis.first) throw _bad('IMEI 1 and IMEI 2 must be different');
+            imeis.add(i2);
+          }
+        } else if (serial.length < 5) {
+          throw _bad(imeiCategories.contains(category) ? 'Enter the IMEI (or a serial number if it has none)' : 'serial: Enter the serial number (at least 5 letters or digits)');
+        }
+        // Already in the registry?
+        J? found;
+        for (final i in imeis) {
+          found ??= _deviceByImei(i);
+        }
+        found ??= _deviceBySerial(serial);
+        if (found == null) {
+          // New IMEI/serial: add it to the registry, linked to this report, waiting for the admin check.
+          final id = _id('dev_');
+          dev = {
+            'id': id, 'ownerId': meId, 'category': category, 'brand': brand, 'model': model, 'storageGb': null,
+            'color': _str(b['color']).isEmpty ? null : _str(b['color']), 'registryStatus': 'registered',
+            'serial': serial.isEmpty ? null : serial, 'source': 'report', 'createdAt': _now(),
+          };
+          _t('devices').add(dev);
+          for (var i = 0; i < imeis.length; i++) {
+            _t('imeis').add({'imei': imeis[i], 'deviceId': id, 'slot': i + 1});
+          }
+        } else {
+          dev = found;
+          // Registered to somebody else: accept the report but hold it for a manual admin check.
+          if (found['ownerId'] != meId) mismatch = true;
+        }
+      }
+      if (dev['registryStatus'] == 'reported_stolen') {
+        final open = _latestReport(dev['id'] as String);
+        throw _conflict('This item is already reported stolen${open == null ? '' : ' (case ${_caseNo(open)})'}');
+      }
+      if (_reportPending(dev['id'] as String)) throw _conflict('A theft report for this item is already under review');
+
+      final r = <String, dynamic>{
+        'id': _id('rep_'), 'deviceId': dev['id'], 'reporterId': meId,
+        'reporter': {
+          'name': name, 'cnic': cnic.isEmpty ? null : cnic, 'phone': phone.isEmpty ? null : phone,
+          'email': _str(b['reporterEmail']).isEmpty ? me['email'] : _str(b['reporterEmail']),
+          'city': _str(b['reporterCity']).isEmpty ? me['city'] : _str(b['reporterCity']),
+        },
+        'incidentDate': date.toIso8601String().substring(0, 10),
+        'incidentTime': _str(b['incidentTime']).isEmpty ? null : _str(b['incidentTime']),
+        'incidentType': type, 'location': location, 'city': city, 'area': area,
+        'description': description.isEmpty ? null : description,
         'policeReportNumber': _str(b['policeReportNumber']).isEmpty ? null : _str(b['policeReportNumber']),
-        'status': 'pending', 'reviewNote': null, 'reviewedAt': null, 'createdAt': _now(),
+        'policeStation': _str(b['policeStation']).isEmpty ? null : _str(b['policeStation']),
+        'purchaseDate': _str(b['purchaseDate']).isEmpty ? null : _str(b['purchaseDate']),
+        'status': 'pending', 'reviewNote': null, 'reviewedAt': null, 'recoveredAt': null, 'createdAt': _now(),
+        if (mismatch) 'ownerMismatch': true,
+        if (mismatch) 'autoReview': false,
       };
       _t('reports').add(r);
-      for (final t in _t('transfers').where((t) => t['deviceId'] == d['id'] && t['status'] == 'pending').toList()) {
-        _cancelTransfer(t, meId, 'The owner reported this device as stolen.');
-      }
-      for (final l in _t('listings')) {
-        if (l['deviceId'] == d['id'] && (l['status'] == 'active' || l['status'] == 'reserved')) {
-          l['status'] = 'withdrawn';
-          for (final pr in _t('requests')) {
-            if (pr['listingId'] == l['id'] && (pr['status'] == 'pending' || pr['status'] == 'accepted')) pr['status'] = 'rejected';
+      _caseNo(r);
+      if (!mismatch) {
+        // Freeze the item straight away: no sale or transfer while the report is checked.
+        for (final t in _t('transfers').where((t) => t['deviceId'] == dev['id'] && t['status'] == 'pending').toList()) {
+          _cancelTransfer(t, meId, 'The owner reported this device as stolen.');
+        }
+        for (final l in _t('listings')) {
+          if (l['deviceId'] == dev['id'] && (l['status'] == 'active' || l['status'] == 'reserved')) {
+            l['status'] = 'withdrawn';
+            for (final pr in _t('requests')) {
+              if (pr['listingId'] == l['id'] && (pr['status'] == 'pending' || pr['status'] == 'accepted')) pr['status'] = 'rejected';
+            }
           }
         }
       }
-      return {'report': _reportDto(r)};
+      _notify(meId, 'report.submitted', 'Report ${_caseNo(r)} submitted',
+          mismatch
+              ? 'This IMEI is registered to another DeviceTrust user, so the admin team will check ownership before approving.'
+              : 'Your ${dev['brand']} ${dev['model']} report is waiting for admin review.',
+          {'reportId': r['id']});
+      return {'report': _reportDto(r, detail: true)};
     }
     if (method == 'GET' && seg.length == 1) {
       final rows = _t('reports').where((r) => r['reporterId'] == meId).toList()
         ..sort((a, b) => (b['createdAt'] as String).compareTo(a['createdAt'] as String));
-      return {'reports': rows.map(_reportDto).toList()};
+      return {'reports': rows.map((r) => _reportDto(r)).toList()};
+    }
+    if (seg.length >= 2) {
+      final r = _find('reports', seg[1]) ?? (throw _notFound('Report not found'));
+      if (r['reporterId'] != meId) throw _forbidden('This is not your report');
+      if (method == 'GET' && seg.length == 2) return {'report': _reportDto(r, detail: true)};
+      // POST /stolen-reports/:id/recover — the owner got the item back.
+      if (method == 'POST' && seg.length == 3 && seg[2] == 'recover') {
+        if (r['status'] != 'approved' && r['status'] != 'pending') throw _conflict('This report is already ${r['status']}');
+        r['status'] = 'recovered';
+        r['recoveredAt'] = _now();
+        final d = _find('devices', r['deviceId'] as String);
+        if (d != null) {
+          if (d['registryStatus'] == 'reported_stolen') d['registryStatus'] = 'registered';
+          d['recoveredAt'] = r['recoveredAt'];
+          _notify(meId, 'report.recovered', 'Marked as recovered',
+              'Your ${d['brand']} ${d['model']} no longer shows as stolen. Case ${_caseNo(r)} is closed.', {'reportId': r['id']});
+        }
+        return {'report': _reportDto(r, detail: true)};
+      }
     }
     throw _notFound('No route');
   }

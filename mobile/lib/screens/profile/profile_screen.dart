@@ -75,6 +75,7 @@ class ProfileScreen extends StatelessWidget {
               tile(Icons.handshake_outlined, 'Purchase requests', '/requests'),
               tile(Icons.swap_horiz_rounded, 'Ownership transfers', '/transfers'),
               tile(Icons.gpp_maybe_outlined, 'Stolen reports', '/reports'),
+              tile(Icons.add_alert_outlined, 'Report stolen / lost item', '/report-stolen'),
               tile(Icons.notifications_none_rounded, 'Notifications', '/notifications', trailing: auth.unreadNotifications > 0 ? '${auth.unreadNotifications} new' : null),
             ]),
           ),

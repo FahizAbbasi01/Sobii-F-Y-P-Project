@@ -20,7 +20,8 @@ import '../screens/profile/edit_profile_screen.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/purchases/purchase_requests_screen.dart';
 import '../screens/reports/my_reports_screen.dart';
-import '../screens/reports/stolen_report_screen.dart';
+import '../screens/reports/report_detail_screen.dart';
+import '../screens/reports/report_item_screen.dart';
 import '../screens/sell/sell_screen.dart';
 import '../screens/shell.dart';
 import '../screens/transfers/new_transfer_screen.dart';
@@ -79,14 +80,22 @@ GoRouter buildRouter(AuthState auth) {
       ),
       GoRoute(path: '/listings/:id/edit', builder: (_, s) => ListingFormScreen(listingId: s.pathParameters['id'])),
       GoRoute(path: '/devices', builder: (_, __) => const MyDevicesScreen()),
-      GoRoute(path: '/devices/new', builder: (_, s) => RegisterDeviceScreen(thenSell: s.uri.queryParameters['sell'] == '1')),
+      GoRoute(
+        path: '/devices/new',
+        builder: (_, s) => RegisterDeviceScreen(thenSell: s.uri.queryParameters['sell'] == '1', initialImei: s.uri.queryParameters['imei']),
+      ),
       GoRoute(path: '/devices/:id', builder: (_, s) => DeviceDetailScreen(id: s.pathParameters['id']!)),
       GoRoute(path: '/devices/:id/transfer', builder: (_, s) => NewTransferScreen(deviceId: s.pathParameters['id']!)),
-      GoRoute(path: '/devices/:id/report', builder: (_, s) => StolenReportScreen(deviceId: s.pathParameters['id']!)),
+      GoRoute(path: '/devices/:id/report', builder: (_, s) => ReportItemScreen(deviceId: s.pathParameters['id']!)),
+      GoRoute(
+        path: '/report-stolen',
+        builder: (_, s) => ReportItemScreen(initialImei: s.uri.queryParameters['imei'], initialSerial: s.uri.queryParameters['serial']),
+      ),
       GoRoute(path: '/requests', builder: (_, s) => PurchaseRequestsScreen(initialTab: s.uri.queryParameters['tab'] == 'selling' ? 1 : 0)),
       GoRoute(path: '/transfers', builder: (_, __) => const TransfersScreen()),
       GoRoute(path: '/transfers/:id', builder: (_, s) => TransferDetailScreen(id: s.pathParameters['id']!)),
       GoRoute(path: '/reports', builder: (_, __) => const MyReportsScreen()),
+      GoRoute(path: '/reports/:id', builder: (_, s) => ReportDetailScreen(id: s.pathParameters['id']!)),
       GoRoute(path: '/notifications', builder: (_, __) => const NotificationsScreen()),
       GoRoute(path: '/profile/edit', builder: (_, __) => const EditProfileScreen()),
       GoRoute(path: '/profile/password', builder: (_, __) => const ChangePasswordScreen()),

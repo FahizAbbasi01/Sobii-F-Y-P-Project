@@ -121,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 _QuickAction(icon: Icons.phone_android_rounded, label: 'My devices', badge: auth.deviceCount, onTap: () => context.push('/devices')),
                 _QuickAction(icon: Icons.handshake_outlined, label: 'Requests', onTap: () => context.push('/requests')),
                 _QuickAction(icon: Icons.swap_horiz_rounded, label: 'Transfers', onTap: () => context.push('/transfers')),
-                _QuickAction(icon: Icons.gpp_maybe_outlined, label: 'Report', color: AppColors.redText, onTap: () => context.push('/devices')),
+                _QuickAction(icon: Icons.gpp_maybe_outlined, label: 'Report', color: AppColors.redText, onTap: () => context.push('/report-stolen')),
               ]),
               FutureBuilder<_HomeData>(
                 future: _future,

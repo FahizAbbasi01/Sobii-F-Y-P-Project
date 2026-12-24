@@ -312,6 +312,8 @@ StatusBadge statusBadge(String status) {
       return const StatusBadge('Completed', kind: BadgeKind.success, icon: Icons.check_circle);
     case 'approved':
       return const StatusBadge('Approved', kind: BadgeKind.success, icon: Icons.check_circle);
+    case 'recovered':
+      return const StatusBadge('Recovered', kind: BadgeKind.success, icon: Icons.check_circle);
     case 'disputed':
       return const StatusBadge('Disputed', kind: BadgeKind.danger, icon: Icons.report_outlined);
     default:
@@ -522,5 +524,7 @@ IconData categoryIcon(String? c) => switch (c) {
       'tablet' => Icons.tablet_android_rounded,
       'smartwatch' => Icons.watch_rounded,
       'keypad' => Icons.dialpad_rounded,
+      'laptop' => Icons.laptop_rounded,
+      'other' => Icons.category_rounded,
       _ => Icons.smartphone_rounded,
     };

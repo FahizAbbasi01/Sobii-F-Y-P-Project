@@ -327,27 +327,118 @@ class Transfer {
 
 class StolenReport {
   final String id;
+  final String caseNumber;
   final String deviceName;
+  final String? category;
+  final List<String> imeis;
+  final String? serial;
+  final String? color;
   final String? incidentDate;
+  final String? incidentTime;
+  final String incidentType; // snatched | stolen | lost
   final String location;
-  final String status;
+  final String? city;
+  final String? area;
+  final String? policeReportNumber;
+  final String? policeStation;
+  final String? description;
+  final String status; // pending | approved | rejected | recovered
   final String? reviewNote;
+  final String? reviewedAt;
+  final String? recoveredAt;
   final String? createdAt;
+  final bool ownerMismatch;
+  final int tipCount;
+  final List<Map<String, dynamic>> timeline;
+  final List<Map<String, dynamic>> tips;
+  final Map<String, dynamic>? reporter;
 
-  StolenReport({required this.id, required this.deviceName, this.incidentDate, required this.location, required this.status, this.reviewNote, this.createdAt});
+  StolenReport({
+    required this.id,
+    this.caseNumber = '',
+    required this.deviceName,
+    this.category,
+    this.imeis = const [],
+    this.serial,
+    this.color,
+    this.incidentDate,
+    this.incidentTime,
+    this.incidentType = 'stolen',
+    required this.location,
+    this.city,
+    this.area,
+    this.policeReportNumber,
+    this.policeStation,
+    this.description,
+    required this.status,
+    this.reviewNote,
+    this.reviewedAt,
+    this.recoveredAt,
+    this.createdAt,
+    this.ownerMismatch = false,
+    this.tipCount = 0,
+    this.timeline = const [],
+    this.tips = const [],
+    this.reporter,
+  });
+
+  bool get isOpen => status == 'pending' || status == 'approved';
+
+  static List<Map<String, dynamic>> _maps(dynamic v) =>
+      ((v as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
 
   factory StolenReport.fromJson(Map<String, dynamic> j) {
     final d = j['device'] as Map<String, dynamic>?;
     return StolenReport(
       id: j['id'] as String,
+      caseNumber: (j['caseNumber'] ?? '') as String,
       deviceName: d == null ? 'Device' : '${d['brand']} ${d['model']}',
+      category: d == null ? null : _str(d['category']),
+      imeis: d == null ? const [] : ((d['imeis'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      serial: d == null ? null : _str(d['serial']),
+      color: d == null ? null : _str(d['color']),
       incidentDate: _str(j['incidentDate']),
+      incidentTime: _str(j['incidentTime']),
+      incidentType: (j['incidentType'] ?? 'stolen') as String,
       location: (j['location'] ?? '') as String,
+      city: _str(j['city']),
+      area: _str(j['area']),
+      policeReportNumber: _str(j['policeReportNumber']),
+      policeStation: _str(j['policeStation']),
+      description: _str(j['description']),
       status: j['status'] as String,
       reviewNote: _str(j['reviewNote']),
+      reviewedAt: _str(j['reviewedAt']),
+      recoveredAt: _str(j['recoveredAt']),
       createdAt: _str(j['createdAt']),
+      ownerMismatch: j['ownerMismatch'] == true,
+      tipCount: (j['tipCount'] as num?)?.toInt() ?? 0,
+      timeline: _maps(j['timeline']),
+      tips: _maps(j['tips']),
+      reporter: j['reporter'] == null ? null : Map<String, dynamic>.from(j['reporter'] as Map),
     );
   }
+}
+
+/// A recent IMEI / serial check saved on the phone ("My Recent Checks").
+class RecentCheck {
+  final String query;
+  final String kind; // imei | serial
+  final String status;
+  final bool reportUnderReview;
+  final String? label;
+  final String? checkedAt;
+
+  RecentCheck({required this.query, required this.kind, required this.status, this.reportUnderReview = false, this.label, this.checkedAt});
+
+  factory RecentCheck.fromJson(Map<String, dynamic> j) => RecentCheck(
+        query: j['query'] as String,
+        kind: (j['kind'] ?? 'imei') as String,
+        status: j['status'] as String,
+        reportUnderReview: j['reportUnderReview'] == true,
+        label: _str(j['label']),
+        checkedAt: _str(j['checkedAt']),
+      );
 }
 
 class AppNotification {
@@ -380,9 +471,24 @@ class RegistryResult {
   final String? checkedAt;
   final Map<String, dynamic>? device;
   final String source;
+  final String queryType; // imei | serial
 
+  /// Public theft-case details (case number, place, FIR). Never the owner's personal data.
+  final Map<String, dynamic>? stolenCase;
 
-  RegistryResult({required this.source, required this.imei, required this.status, this.reason, required this.disclaimer, this.checkedAt, this.device});
+  RegistryResult({
+    required this.source,
+    required this.imei,
+    required this.status,
+    this.reason,
+    required this.disclaimer,
+    this.checkedAt,
+    this.device,
+    this.queryType = 'imei',
+    this.stolenCase,
+  });
+
+  bool get underReview => device?['reportUnderReview'] == true;
 
   factory RegistryResult.fromJson(Map<String, dynamic> j) => RegistryResult(
         source: (j['source'] ?? '') as String,
@@ -392,5 +498,7 @@ class RegistryResult {
         disclaimer: (j['disclaimer'] ?? '') as String,
         checkedAt: _str(j['checkedAt']),
         device: j['device'] as Map<String, dynamic>?,
+        queryType: (j['queryType'] ?? 'imei') as String,
+        stolenCase: j['case'] as Map<String, dynamic>?,
       );
 }

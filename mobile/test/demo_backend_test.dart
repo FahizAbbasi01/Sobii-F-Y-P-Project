@@ -235,4 +235,92 @@ void main() {
     final imei = (d['imeis'] as List).first['imei'];
     expect((await quick.handle('GET', '/registry/$imei'))['status'], 'reported_stolen');
   });
+
+  test('report any item: new IMEI is added to the registry, reviewed, shown publicly without personal data, then recovered', () async {
+    final quick = DemoBackend(latency: Duration.zero, reviewDelay: Duration.zero);
+    Future<dynamic> q(String m, String path, {Object? body, Map<String, dynamic>? query, String? as}) =>
+        quick.handle(m, path, body: body, query: query, token: as ?? token);
+    final imei = makeImei('35123456789012');
+    expect((await q('GET', '/registry/$imei'))['status'], 'not_found');
+    final rep = await q('POST', '/stolen-reports', body: {
+      'reporterName': 'Ahmed Khan', 'reporterCnic': '35202-1234567-1', 'reporterPhone': '03001234567',
+      'category': 'smartphone', 'brand': 'Vivo', 'model': 'Y36', 'color': 'Blue', 'imei1': imei,
+      'incidentDate': '2026-10-01', 'incidentTime': '19:45', 'incidentType': 'snatched', 'city': 'Rawalpindi', 'area': 'Saddar',
+      'policeReportNumber': 'FIR-245/26', 'policeStation': 'PS Saddar',
+    });
+    final r = rep['report'];
+    expect(r['status'], 'pending');
+    expect(r['caseNumber'], matches(RegExp(r'^DT-\d{4}-\d{4}$')));
+    expect(r['reporter']['cnicMasked'], '35202-•••••••-1');
+    // Not a registered device of yours, so it does not appear in My Devices.
+    expect(((await q('GET', '/devices'))['devices'] as List).any((d) => d['model'] == 'Y36'), isFalse);
+    // Auto-approved by the simulated admin team on the next call.
+    final check = await q('GET', '/registry/$imei');
+    expect(check['status'], 'reported_stolen');
+    final c = check['case'] as Map;
+    expect(c['caseNumber'], r['caseNumber']);
+    expect(c['policeReportNumber'], 'FIR-245/26');
+    expect(c['city'], 'Rawalpindi');
+    expect(c['incidentType'], 'snatched');
+    final publicJson = check.toString();
+    for (final secret in ['Ahmed', '35202', '03001234567', 'ahmed.khan']) {
+      expect(publicJson.contains(secret), isFalse, reason: 'public result leaks $secret');
+    }
+    // Same IMEI cannot be reported twice or registered by anyone.
+    expect((await fails(q('POST', '/stolen-reports', body: {'brand': 'Vivo', 'model': 'Y36', 'imei1': imei, 'incidentDate': '2026-10-01', 'city': 'Lahore', 'area': 'Mall'}))).status, 409);
+    expect((await fails(q('POST', '/devices', body: {'imei1': imei, 'brand': 'Vivo', 'model': 'Y36'}))).status, 409);
+    // Anonymous tip reaches the owner's report.
+    await q('POST', '/registry/$imei/tip', body: {'message': 'Seen for sale at a shop in Raja Bazaar', 'city': 'Rawalpindi'}, as: null);
+    final detail = await q('GET', '/stolen-reports/${r['id']}');
+    expect((detail['report']['tips'] as List).single['message'], contains('Raja Bazaar'));
+    expect(detail['report']['timeline'].where((s) => s['done'] == true).length, 3);
+    // Owner marks it recovered: the IMEI is no longer stolen.
+    final rec = await q('POST', '/stolen-reports/${r['id']}/recover');
+    expect(rec['report']['status'], 'recovered');
+    final after = await q('GET', '/registry/$imei');
+    expect(after['status'], 'registered');
+    expect(after['case']['status'], 'recovered');
+  });
+
+  test('laptops and other items are reported and checked by serial number', () async {
+    final laptop = await call('GET', '/registry/${DemoBackend.sampleStolenSerial}');
+    expect(laptop['status'], 'reported_stolen');
+    expect(laptop['queryType'], 'serial');
+    expect(laptop['device']['category'], 'laptop');
+    expect(laptop['case']['policeStation'], 'PS Gulberg, Lahore');
+    expect((await fails(call('POST', '/stolen-reports', body: {'category': 'laptop', 'brand': 'HP', 'model': 'ProBook', 'incidentDate': '2026-10-01', 'city': 'Lahore', 'area': 'Gulberg'}))).status, 400);
+    final rep = await call('POST', '/stolen-reports', body: {
+      'category': 'laptop', 'brand': 'HP', 'model': 'ProBook 450', 'serial': '5cd-123 4xyz', 'incidentDate': '2026-10-02', 'incidentType': 'lost', 'city': 'Lahore', 'area': 'Gulberg',
+    });
+    expect(rep['report']['device']['serial'], '5CD1234XYZ');
+    final res = await call('GET', '/registry/5CD1234XYZ', query: {'type': 'serial'});
+    expect(res['status'], 'registered');
+    expect(res['device']['reportUnderReview'], isTrue);
+    expect(res['case']['status'], 'pending');
+  });
+
+  test('reporting an IMEI registered to someone else is held for an admin owner check', () async {
+    final quick = DemoBackend(latency: Duration.zero, reviewDelay: Duration.zero);
+    final rep = await quick.handle('POST', '/stolen-reports', token: token, body: {
+      'brand': 'Apple', 'model': 'iPhone 14 Pro', 'imei1': DemoBackend.sampleRegisteredImei, 'incidentDate': '2026-10-01', 'city': 'Lahore', 'area': 'Mall Road',
+    });
+    expect(rep['report']['ownerMismatch'], isTrue);
+    final list = await quick.handle('GET', '/stolen-reports', token: token);
+    expect((list['reports'] as List).first['status'], 'pending'); // not auto-approved
+    final res = await quick.handle('GET', '/registry/${DemoBackend.sampleRegisteredImei}');
+    expect(res['status'], 'registered');
+    expect(res['device']['reportUnderReview'], isTrue);
+  });
+
+  test('every IMEI check is saved to My Recent Checks on the phone', () async {
+    await call('GET', '/registry/${DemoBackend.sampleUnknownImei}');
+    await call('GET', '/registry/${DemoBackend.sampleStolenImei}');
+    await call('GET', '/registry/${DemoBackend.sampleUnknownImei}'); // moves to the top, no duplicate
+    final again = DemoBackend(latency: Duration.zero); // simulates closing and reopening the app
+    final checks = (await again.handle('GET', '/registry-checks', token: token))['checks'] as List;
+    expect(checks.map((c) => c['query']).toList(), [DemoBackend.sampleUnknownImei, DemoBackend.sampleStolenImei]);
+    expect(checks.first['status'], 'not_found');
+    await again.handle('DELETE', '/registry-checks', token: token);
+    expect(((await again.handle('GET', '/registry-checks', token: token))['checks'] as List), isEmpty);
+  });
 }

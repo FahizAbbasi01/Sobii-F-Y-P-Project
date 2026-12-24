@@ -105,7 +105,9 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
           ),
         );
     return [
-      if (d.isStolen) note(BadgeKind.danger, Icons.gpp_bad, 'This device is flagged stolen. It cannot be listed or transferred.'),
+      if (d.isStolen)
+        note(BadgeKind.danger, Icons.gpp_bad, 'This device is flagged stolen. It cannot be listed or transferred.',
+            action: 'Report', onTap: () => _go('/reports')),
       if (d.reportPending) note(BadgeKind.warning, Icons.schedule, 'Your stolen report is being reviewed by an admin.', action: 'View', onTap: () => _go('/reports')),
       if (d.pendingTransferId != null)
         note(BadgeKind.warning, Icons.swap_horiz, 'An ownership transfer is in progress.', action: 'Open', onTap: () => _go('/transfers/${d.pendingTransferId}')),

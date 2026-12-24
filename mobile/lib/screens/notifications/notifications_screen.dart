@@ -47,6 +47,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   /// Deep-link from a notification to the screen it's about.
   String? _routeFor(AppNotification n) {
     final d = n.data;
+    if (n.type.startsWith('report.') && d['reportId'] != null) return '/reports/${d['reportId']}';
     if (d['transferId'] != null) return '/transfers/${d['transferId']}';
     if (n.type.startsWith('purchase.')) return n.type == 'purchase.new' ? '/requests?tab=selling' : '/requests';
     if (d['listingId'] != null) return '/listing/${d['listingId']}';
