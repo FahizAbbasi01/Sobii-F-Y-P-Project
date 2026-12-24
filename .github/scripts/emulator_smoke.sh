@@ -169,7 +169,7 @@ wait_for "phones found" && sleep 3 && shot 05d_keypad
 adb shell input swipe 150 505 1000 505 500; sleep 1
 tap_text "All"
 wait_for "items found"
-tap_text "Search brand"; adb shell input text "iphone%s14"; sleep 2
+tap_field 0; adb shell input text "iphone%s14"; sleep 2
 hide_kb
 wait_for "1 item found" && sleep 2
 tap_text "iPhone 14 Pro"
@@ -209,7 +209,7 @@ wait_for "Check and submit" && sleep 1 && shot 13d_report_step4_review
 tap_exact "Submit report"
 wait_for "Submit this report" && sleep 1 && shot 13e_report_confirm
 tap_exact "Submit"
-wait_for "Your case number" && sleep 1 && shot 13f_report_submitted
+wait_for "Report submitted" && sleep 1 && shot 13f_report_submitted
 tap_exact "View report"
 wait_for "Report Details" && sleep 1 && shot 13g_report_detail
 adb shell input swipe 540 1900 540 600 600; sleep 2; shot 13h_report_detail_more
