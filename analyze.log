@@ -1,0 +1,11 @@
+Analyzing mobile...                                             
+
+warning • The '!' will have no effect because the receiver can't be null. Try removing the '!' operator • lib/demo/demo_backend.dart:755:44 • unnecessary_non_null_assertion
+warning • The operand can't be 'null', so the condition is always 'true'. Remove the condition • lib/screens/imei/imei_check_screen.dart:297:27 • unnecessary_null_comparison
+warning • The operand can't be 'null', so the condition is always 'true'. Remove the condition • lib/screens/imei/imei_check_screen.dart:322:28 • unnecessary_null_comparison
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/purchases/purchase_requests_screen.dart:79:25 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/reports/report_detail_screen.dart:49:13 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/reports/report_item_screen.dart:149:17 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/transfers/new_transfer_screen.dart:43:25 • use_build_context_synchronously
+
+7 issues found. (ran in 9.0s)

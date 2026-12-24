@@ -1,0 +1,13 @@
+device: Physical size: 1080x2400 Physical density: 420
+screenshot: 01_splash_or_onboarding
+found 'Discover Trusted Phones'
+screenshot: 02_onboarding
+tapped 'Skip' at 967 212
+screenshot: fail_1_wait
+::error::'Welcome Back' never appeared
+::error::input field 0 not found
+::error::input field 1 not found
+screenshot: 03b_login_filled
+tapped 'Log In' at 540 2253
+screenshot: fail_2_wait
+::error::'Find Your Next Phone' never appeared
