@@ -162,8 +162,11 @@ tap_text "Tablets"
 wait_for "tablets found" && sleep 3 && shot 05b_tablets
 tap_text "Smartwatches"
 wait_for "watches found" && sleep 3 && shot 05c_smartwatches
+# The category chips scroll sideways: bring "Keypad phones" on screen first.
+adb shell input swipe 900 505 150 505 500; sleep 1
 tap_text "Keypad phones"
 wait_for "phones found" && sleep 3 && shot 05d_keypad
+adb shell input swipe 150 505 1000 505 500; sleep 1
 tap_text "All"
 wait_for "items found"
 tap_text "Search brand"; adb shell input text "iphone%s14"; sleep 2
@@ -177,6 +180,9 @@ tap_text "Check IMEI"
 wait_for "Try an example" && shot 07_imei_screen
 tap_text "Reported stolen"
 wait_for "Reported Stolen" && sleep 1 && shot 08_imei_stolen_result
+adb shell input swipe 540 1900 540 600 600; sleep 2; shot 08b_imei_stolen_case
+adb shell input swipe 540 1900 540 600 600; sleep 2; shot 08c_imei_stolen_advice
+adb shell input swipe 540 600 540 1900 400; adb shell input swipe 540 600 540 1900 400; adb shell input swipe 540 600 540 1900 400; sleep 1
 tap_text "Sell"
 wait_for "Register a new phone" && shot 09_sell
 tap_text "Profile"
@@ -188,8 +194,25 @@ tap_text "My devices"
 wait_for "Register device" && sleep 1 && shot 11_my_devices
 tap_text "Samsung Galaxy S22"
 wait_for "Ownership history" && sleep 1 && shot 12_device_detail
-tap_text "Report stolen"
-wait_for "Submit stolen report" && sleep 1 && shot 13_report_stolen_form
+tap_exact "Report stolen"
+wait_for "Your details" && sleep 1 && shot 13a_report_step1_you
+tap_field 1; adb shell input text "35202-1234567-1"; sleep 1; hide_kb
+tap_exact "Next"
+wait_for "Which item was stolen" && sleep 1 && shot 13b_report_step2_item
+tap_exact "Next"
+wait_for "What happened?" && sleep 1 && shot 13c_report_step3_incident
+tap_exact "Snatched"
+tap_field 1; adb shell input text "Saddar"; sleep 1; hide_kb
+tap_field 2; adb shell input text "FIR-245/26"; sleep 1; hide_kb
+tap_exact "Next"
+wait_for "Check and submit" && sleep 1 && shot 13d_report_step4_review
+tap_exact "Submit report"
+wait_for "Submit this report" && sleep 1 && shot 13e_report_confirm
+tap_exact "Submit"
+wait_for "Your case number" && sleep 1 && shot 13f_report_submitted
+tap_exact "View report"
+wait_for "Report Details" && sleep 1 && shot 13g_report_detail
+adb shell input swipe 540 1900 540 600 600; sleep 2; shot 13h_report_detail_more
 tap_text "Back"; sleep 1; tap_text "Back"; sleep 1; tap_text "Back"
 wait_for "My activity"
 tap_text "Purchase requests"
@@ -224,6 +247,18 @@ wait_for "Registry" && sleep 2 && shot 23_imei_registered
 tap_text "Home"
 tap_text "Notifications"
 wait_for "Mark all read" && sleep 1 && shot 24_notifications
+tap_text "Back"
+tap_text "Check IMEI"
+adb shell input swipe 540 700 540 1900 400; sleep 1
+tap_text "Not found"
+wait_for "Not Found" && adb shell input swipe 540 1900 540 700 600; sleep 2; shot 25_imei_not_found_options
+adb shell input swipe 540 1900 540 700 600; sleep 2; shot 25b_recent_checks
+adb shell input swipe 540 700 540 1900 400; adb shell input swipe 540 700 540 1900 400; sleep 1
+tap_text "Stolen laptop"
+wait_for "Reported Stolen" && adb shell input swipe 540 1900 540 700 600; sleep 2; shot 26_serial_stolen_laptop
+tap_text "Profile"
+tap_text "Stolen reports"
+wait_for "Case DT-" && sleep 1 && shot 27_my_reports
 FAIL=$CORE_FAIL
 
 adb logcat -d > "$OUT/logcat.txt"
